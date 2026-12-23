@@ -83,7 +83,7 @@ Lopeta ensin kirjautuminen kirjastoon: **Asetukset** → **Kirjautuminen kirjast
 
 ## Omalla tietokoneella
 
-Avustajille, jotka toimivat samalla koneella, kuten Claude Desktop, Claude Code ja Codex. Ohjelma ei ole vielä npm:ssä, joten kokoat sen itse. Tarvitset [Node.js:n](https://nodejs.org) version 22.18 tai uudemman ja [Gitin](https://git-scm.com).
+Avustajille, jotka toimivat samalla koneella, kuten Claude Desktop, Claude Code ja Codex. Ohjelma ei ole vielä npm:ssä, joten kokoat sen itse. Tarvitset [Node.js:n](https://nodejs.org) version 22.19 tai uudemman ja [Gitin](https://git-scm.com).
 
 1. Suorita päätteessä:
 
