@@ -1,6 +1,6 @@
 {
   "name": "finna-mcp-app",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Your Finnish library account (Helmet and the other libraries on Finna) for any AI assistant, as an MCP server on your own computer or your own Cloudflare Worker. Unofficial, not connected to Finna, the National Library or any library.",
   "keywords": [
