@@ -1,17 +1,17 @@
 /** The Worker's own bundle in workerd, with its OAuth, an assistant's MCP client, and a person's browser. */
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
-import { createRequire } from "node:module";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { Client, StreamableHTTPClientTransport, type ClientOptions } from "@modelcontextprotocol/client";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { unstable_readConfig } from "wrangler";
 import { wordsIn } from "../../src/words.js";
 import { FakeCatalogue } from "../emulator/catalogue.js";
 import { FakeFinna } from "../emulator/finna.js";
 import { CARD } from "../support/visit.js";
+import { OFFLINE, accessible } from "./browser.js";
 import { ROOT, WORKER } from "./build.js";
 
 const PIN = "2468";
@@ -84,9 +84,14 @@ async function authorization(redirectUri = CLAUDE) {
   };
 }
 
-async function assistant(accessToken: string) {
-  const client = new Client({ name: "test", version: "1" });
+async function connect(accessToken: string, options?: ClientOptions): Promise<Client> {
+  const client = new Client({ name: "test", version: "1" }, options);
   await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", origin), { requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }));
+  return client;
+}
+
+async function assistant(accessToken: string) {
+  const client = await connect(accessToken);
   return async (name: string, args: Record<string, unknown> = {}) => ((await client.callTool({ name, arguments: args })).content as { text: string }[])[0]!.text;
 }
 
@@ -112,21 +117,9 @@ describe("the Worker", () => {
 });
 
 describe("a person with a browser", () => {
-  const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
   let browser: Browser;
-  beforeAll(async () => void (browser = await chromium.launch()));
+  beforeAll(async () => void (browser = await chromium.launch(OFFLINE)));
   afterAll(() => browser?.close());
-
-  const accessible = async (page: Page) => {
-    // Evaluated by the test, so the page's CSP doesn't apply to it
-    await page.evaluate(axe);
-    const violations = await page.evaluate(async () => {
-      const { axe } = globalThis as unknown as { axe: { run(d: unknown, o: object): Promise<{ violations: { id: string; nodes: { html: string }[] }[] }> } };
-      const found = await axe.run((globalThis as unknown as { document: unknown }).document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] });
-      return found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" ")}`);
-    });
-    expect(violations).toEqual([]);
-  };
 
   it.each(["fi-FI", "en-GB"] as const)("connects an assistant in %s, and it renews a loan", async (locale) => {
     const w = wordsIn(locale.slice(0, 2) as "fi" | "en");
@@ -174,6 +167,11 @@ describe("a person with a browser", () => {
     expect(finna.failedLogins).toBe(0);
 
     const { access_token, refresh_token } = await auth.exchange(new URL(back).searchParams.get("code")!);
+    // Newer assistants say in a header what each request is, and the server checks it
+    const newer = await connect(access_token, { versionNegotiation: { mode: "auto" } });
+    expect(newer.getNegotiatedProtocolVersion()).toBe("2026-07-28");
+    expect((await newer.listTools()).tools.map((t) => t.name)).toContain("library_loans");
+    await newer.close();
     const ask = await assistant(access_token);
     expect(await ask("library_loans")).toContain("Lohikäärmeen koulu");
     expect(await ask("library_search", { text: "kissa" })).toContain("helmet.300");

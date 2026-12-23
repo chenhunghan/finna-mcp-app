@@ -8,7 +8,7 @@ import { libraryById, LIBRARIES } from "./catalogue/libraries.js";
 import { readCookie, setCookie } from "./cookies.js";
 import { Sealer, ipNetwork, randomId } from "./crypto.js";
 import { encryptionKey, pinIsDigits, vaultOf, type Env } from "./env.js";
-import { TICK, ask, choice, escapeHtml, field, page, pinField, type PageOptions } from "./html.js";
+import { TICK, ask, choice, escapeHtml, field, page, pinField, takesLong, type PageOptions } from "./html.js";
 import { checkSignInLink } from "./signin-link.js";
 import { LIMITS, sameStep, type PinResult, type SignInFailure, type SignInStep, type SignInTransaction } from "./vault.js";
 import { libraryLanguage, pageLanguage, wordsIn, type PageLanguage, type Words } from "./words.js";
@@ -234,7 +234,7 @@ ${form(`${fields}<div class="end"><button class="go">${w.allow}</button>${forgot
     w.logInTo,
     `<p>${escapeHtml(name)}</p>
 ${form(`<input type="hidden" name="at" value="${escapeHtml(`${tx.library} ${tx.tries ?? 0}`)}"><div class="fields">${field({ name: "username", label: w.cardNumber, autocomplete: "username", value: typed.number, wrong, attributes: `inputmode="numeric" spellcheck="false"` })}${field({ name: "password", label: w.cardPin, type: "password", autocomplete: "current-password" })}</div>
-<div class="end">${problem ? "" : `<p>${w.takesTime}</p>`}<button class="go">${w.logIn}</button>${ask(w.pinSafe, escapeHtml(w.pinSafeWhy(name, !!env.LOCAL)))}</div>`)}
+<div class="end">${problem ? "" : `<p>${w.takesTime}</p>`}<button class="go"${takesLong(w.loggingIn, w.stillLoggingIn)}>${w.logIn}</button>${ask(w.pinSafe, escapeHtml(w.pinSafeWhy(name, !!env.LOCAL)))}</div>`)}
 ${form(`<button class="quiet" name="other" value="yes">${w.anotherLibrary}</button>`)}`,
   );
 }

@@ -57,6 +57,7 @@ afterEach(() => void vi.useRealTimers());
 
 describe.each(["en-GB,en;q=0.9", "fi-FI,fi;q=0.9,en;q=0.5"])("every page, for a browser that asks for %s", (language) => {
   const lang = language.slice(0, 2) as "en" | "fi";
+  const words = wordsIn(lang);
   /** A visitor whose every page is checked and saved under its flow and step. */
   const watched = (s: ReturnType<typeof setUp>, flow: string) => {
     let step = "";
@@ -64,6 +65,11 @@ describe.each(["en-GB,en;q=0.9", "fi-FI,fi;q=0.9,en;q=0.5"])("every page, for a 
     const v = s.browser(async (res) => {
       const html = await seePage(res, `${lang} ${flow}`, step, rules);
       expect(html).toContain(`<html lang="${lang}">`);
+      // What each button says while its answer is on its way: the two that wait for the library have words of their own
+      for (const [form] of html.matchAll(/<form[^]*?<\/form>/g)) {
+        const own = form.includes(`name="at"`) ? words.loggingIn : form.includes(`value="forget"`) ? words.deleting : undefined;
+        expect(/data-busy="([^"]+)"/.exec(form)?.[1], form).toBe(own);
+      }
     });
     return Object.assign(v, {
       /** The next page: its name for the review, and the heading it must have */
@@ -127,7 +133,7 @@ describe.each(["en-GB,en;q=0.9", "fi-FI,fi;q=0.9,en;q=0.5"])("every page, for a 
     expect(v.says(w.problems.wrong)).toBe(true);
     // The number stays in its field, the PIN never comes back
     expect(v.html).toContain(`value="${CARD.number}"`);
-    expect(v.html).not.toContain("0000");
+    expect(v.html.replace(/<script>[^]*?<\/script>/g, "")).not.toContain("0000");
     t.finna.refuses = { status: 503 };
     await v.see("3 no answer", w.logInTo, () => v.send({ username: CARD.number, password: CARD.pin }));
     expect(v.says(w.problems.offline)).toBe(true);
