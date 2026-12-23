@@ -2,7 +2,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { Client, StreamableHTTPClientTransport, type ClientOptions } from "@modelcontextprotocol/client";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { chromium, type Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -84,9 +84,14 @@ async function authorization(redirectUri = CLAUDE) {
   };
 }
 
-async function assistant(accessToken: string) {
-  const client = new Client({ name: "test", version: "1" });
+async function connect(accessToken: string, options?: ClientOptions): Promise<Client> {
+  const client = new Client({ name: "test", version: "1" }, options);
   await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", origin), { requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }));
+  return client;
+}
+
+async function assistant(accessToken: string) {
+  const client = await connect(accessToken);
   return async (name: string, args: Record<string, unknown> = {}) => ((await client.callTool({ name, arguments: args })).content as { text: string }[])[0]!.text;
 }
 
@@ -162,6 +167,11 @@ describe("a person with a browser", () => {
     expect(finna.failedLogins).toBe(0);
 
     const { access_token, refresh_token } = await auth.exchange(new URL(back).searchParams.get("code")!);
+    // Newer assistants say in a header what each request is, and the server checks it
+    const newer = await connect(access_token, { versionNegotiation: { mode: "auto" } });
+    expect(newer.getNegotiatedProtocolVersion()).toBe("2026-07-28");
+    expect((await newer.listTools()).tools.map((t) => t.name)).toContain("library_loans");
+    await newer.close();
     const ask = await assistant(access_token);
     expect(await ask("library_loans")).toContain("Lohikäärmeen koulu");
     expect(await ask("library_search", { text: "kissa" })).toContain("helmet.300");
