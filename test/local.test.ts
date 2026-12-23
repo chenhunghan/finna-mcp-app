@@ -11,6 +11,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearData, keepPin, lockData, serveAssistant } from "../src/local/daemon.js";
 import { Objects } from "../src/local/objects.js";
+import { MAX_BYTES } from "../src/fetch-once.js";
 import { sendOnce } from "../src/local/send-once.js";
 import { InUseError, Lock, Store } from "../src/local/storage.js";
 import { TestServer } from "./support/server.js";
@@ -282,6 +283,18 @@ describe("a request from this computer", () => {
       const more = (error?: Error | null) => void (!error && res.write(Buffer.alloc(1_000_000), more));
       more();
     });
-    await expect(sendOnce({ url: endless, ...change })).rejects.toThrow("broke off");
+    await expect(sendOnce({ url: endless, ...change })).rejects.toThrow("too large");
+  });
+
+  it("never takes the start of an answer that is too large for the whole", async () => {
+    // Its end is here already when the limit is passed
+    for (const size of [MAX_BYTES + 1, MAX_BYTES + 100_000]) {
+      const url = await server((res) => res.writeHead(200, { "content-length": String(size) }).end(Buffer.alloc(size, "x")));
+      // Only its size: a failure would print the whole page
+      await expect(sendOnce({ url, ...change }).then((r) => r.body.length)).rejects.toThrow("too large");
+      close();
+    }
+    const fits = await server((res) => res.writeHead(200).end(Buffer.alloc(MAX_BYTES, "x")));
+    expect((await sendOnce({ url: fits, ...change })).body).toHaveLength(MAX_BYTES);
   });
 });
