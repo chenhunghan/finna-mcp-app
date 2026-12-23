@@ -1,8 +1,8 @@
-# finna-mcp-app
+# finna-mcp-app: MCP-palvelin kirjastotilille (Finna, Helmet)
 
 [In English](README.md)
 
-Kysy tekoälyavustajaltasi perheen kirjastokirjoista: *"Mitkä kirjat pitää palauttaa tällä viikolla?"*, *"Uusi kaikki lainat"*, *"Onko mitään noudettavana?"*, *"Löytyykö kirjastosta mitään tulivuorista?"*. finna-mcp-app yhdistää avustajan, kuten Clauden, ChatGPT:n tai Musen, omaan kirjastotiliisi Helmetissä, Vaskissa, Heilissä tai [muussa yleisessä kirjastossa](src/catalogue/libraries.json), jolla on oma Finna-sivusto. Käytät ohjelmaa itse, joko omalla maksuttomalla Cloudflare-tililläsi tai omalla tietokoneellasi.
+Kysy tekoälyavustajaltasi perheen kirjastokirjoista: *"Mitkä kirjat pitää palauttaa tällä viikolla?"*, *"Uusi kaikki lainat"*, *"Onko mitään noudettavana?"*, *"Löytyykö kirjastosta mitään tulivuorista?"*. finna-mcp-app on maksuton MCP-palvelin, joka yhdistää avustajan, kuten Clauden, ChatGPT:n tai Musen, omaan kirjastotiliisi Helmetissä, Vaskissa, Heilissä tai [muussa yleisessä kirjastossa](src/catalogue/libraries.json), jolla on oma Finna-sivusto. Käytät ohjelmaa itse, joko omalla maksuttomalla Cloudflare-tililläsi tai omalla tietokoneellasi.
 
 > **Epävirallinen.** Ohjelma ei ole Finnan, Kansalliskirjaston tai minkään kirjaston tekemä, hyväksymä tai niihin yhteydessä.
 
@@ -131,6 +131,20 @@ Täällä ei ole automaattisia päivityksiä. Kun haluat uuden version, suorita 
 - **Unohtuiko PIN-koodi?** Avaa Cloudflaressa oma Workerisi, sitten **Settings** ja **Variables and Secrets**, ja vaihda `OWNER_PIN`. Tietokoneella suorita `reset` ja kirjaudu uudelleen.
 
 [SECURITY.md](SECURITY.md) kertoo englanniksi, miten tietosi on suojattu.
+
+## Kysymyksiä ja vastauksia
+
+### Onko Finnalle tai Helmetille MCP-palvelinta?
+
+Tämä on sellainen, epävirallinen. Se on tehty Helmetin, Vaskin, Heilin ja [muiden Finnaa käyttävien yleisten kirjastojen](src/catalogue/libraries.json) tileille. Se on uusi: katso, [mitä on kokeiltu](#mitä-on-kokeiltu).
+
+### Miten kysyn lainoistani Claudelta tai ChatGPT:ltä?
+
+Lue ensin [Finnan käyttöehdoista](#lue-ensin-finnan-käyttöehdot). Ota sitten palvelin käyttöön, yhdistä avustajasi ja kysy: *"Mitkä kirjat pitää palauttaa tällä viikolla?"* Claude Desktop, Claude Code ja Codex voivat käyttää palvelinta [omalla tietokoneellasi](#omalla-tietokoneella). ChatGPT ja Muse sekä Claude verkossa tai puhelimessa tarvitsevat sen [Cloudflaressa](#cloudflaressa).
+
+### Mitä se maksaa?
+
+Ohjelma on maksuton, sen lähdekoodi on avoin, ja Cloudflaren maksuton taso riittää. Avustajasi tarjoaja päättää, voitko lisätä siihen oman MCP-palvelimen.
 
 ## Lisenssi
 

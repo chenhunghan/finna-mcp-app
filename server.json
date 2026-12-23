@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.chenhunghan/finna-mcp-app",
+  "title": "Finna and Helmet library accounts (unofficial, self-hosted)",
+  "description": "Unofficial: your Finnish library account (Helmet and others on Finna). Read about the terms first.",
+  "repository": {
+    "url": "https://github.com/chenhunghan/finna-mcp-app",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/chenhunghan/finna-mcp-app#readme",
+  "version": "0.1.0"
+}

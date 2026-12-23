@@ -2,14 +2,18 @@
   "name": "finna-mcp-app",
   "version": "0.1.0",
   "private": true,
-  "description": "Your Finnish library account (Helmet and the other libraries on Finna) for any AI assistant, as an MCP server on your own computer or your own Cloudflare Worker. Unofficial, not connected to Finna, the National Library or any library.",
+  "description": "MCP server for Finnish library accounts (Helmet and the other libraries on Finna): ask Claude, ChatGPT or another AI assistant about loans, due dates and reservations. Runs on your own computer or your own Cloudflare Worker. Unofficial, not connected to Finna, the National Library or any library.",
   "keywords": [
     "mcp",
     "mcp-server",
+    "model-context-protocol",
     "finna",
     "helmet",
     "library",
-    "kirjasto"
+    "kirjasto",
+    "finland",
+    "claude",
+    "chatgpt"
   ],
   "homepage": "https://github.com/chenhunghan/finna-mcp-app#readme",
   "bugs": "https://github.com/chenhunghan/finna-mcp-app/issues",
