@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.1.1...finna-mcp-app-v0.2.0) (2026-12-23)
+
+
+### Features
+
+* say on a pressed button that its answer is on its way ([#8](https://github.com/chenhunghan/finna-mcp-app/issues/8)) ([3b37484](https://github.com/chenhunghan/finna-mcp-app/commit/3b374842785a7897ba612d8adfa0edde13d20cb7))
+
+
+### Bug Fixes
+
+* tell Muse that /token also refreshes access ([3b37484](https://github.com/chenhunghan/finna-mcp-app/commit/3b374842785a7897ba612d8adfa0edde13d20cb7))
+
 ## [0.1.1](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.1.0...finna-mcp-app-v0.1.1) (2026-12-23)
 
 
