@@ -83,7 +83,7 @@ End the library login first: **Settings** → **Library login** → **Delete it*
 
 ## On your own computer
 
-For assistants that run on that computer, such as Claude Desktop, Claude Code and Codex. It isn't on npm yet, so you build it yourself. You need [Node.js](https://nodejs.org) 22.18 or newer, and [Git](https://git-scm.com).
+For assistants that run on that computer, such as Claude Desktop, Claude Code and Codex. It isn't on npm yet, so you build it yourself. You need [Node.js](https://nodejs.org) 22.19 or newer, and [Git](https://git-scm.com).
 
 1. In a terminal, run:
 

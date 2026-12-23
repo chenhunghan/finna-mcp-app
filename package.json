@@ -26,7 +26,7 @@
     "dist/local"
   ],
   "engines": {
-    "node": ">=22.18"
+    "node": ">=22.19"
   },
   "scripts": {
     "dev": "wrangler dev",

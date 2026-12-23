@@ -14,7 +14,7 @@ function sqlite(): typeof import("node:sqlite") {
   } finally {
     process.emitWarning = warn;
   }
-  throw new Error(`It needs Node.js 22.18 or newer, and this is ${process.version}. Get the newest from https://nodejs.org.`);
+  throw new Error(`It needs Node.js 22.19 or newer, and this is ${process.version}. Get the newest from https://nodejs.org.`);
 }
 
 /**
