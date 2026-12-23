@@ -71,6 +71,11 @@ are written for parents, in English and Finnish: change both.
   server writes nothing to stdout or stderr: stdout belongs to MCP.
 - Pages: one question per screen, few words, WCAG 2.2 AA. All text is in
   `src/words.ts`, in every language. A new page goes through `seePage`.
+- A pressed button says that its answer is on its way (`BUSY_SCRIPT` in
+  `src/html.ts`, on every page with a form, allowed by its hash). One that waits
+  for the library has words of its own: `takesLong`. It's only for the eyes:
+  every form works without scripts, and what keeps a double click from being two
+  sign-ins is in the vault.
 - This server's PIN may be 4 characters; never require more than 6.
 - A test for a rule must fail when the rule's code is taken out. Try it.
 - Conventional commits. Never rename the bindings or the Durable Object class.

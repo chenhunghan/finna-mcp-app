@@ -21,6 +21,13 @@ const en = {
   copied: "Copied",
   copiedByHand: "I copied it",
   copyAgain: "Copy it again",
+  /** On a pressed button, until the next page comes */
+  oneMoment: "One moment…",
+  loggingIn: "Logging in…",
+  deleting: "Deleting…",
+  /** Beside it, when that takes more than 8 seconds */
+  stillLoggingIn: "Still logging in. Keep this page open.",
+  stillWaiting: "Still waiting for the library. Keep this page open.",
 
   // The first page: adding the server to an assistant
   whichAssistant: "Which assistant do you use?",
@@ -211,6 +218,11 @@ const fi: Words = {
   copied: "Kopioitu",
   copiedByHand: "Kopioin sen",
   copyAgain: "Kopioi uudelleen",
+  oneMoment: "Hetki…",
+  loggingIn: "Kirjaudutaan…",
+  deleting: "Poistetaan…",
+  stillLoggingIn: "Kirjaudutaan vielä. Pidä tämä sivu auki.",
+  stillWaiting: "Odotetaan vielä kirjaston vastausta. Pidä tämä sivu auki.",
 
   whichAssistant: "Mitä avustajaa käytät?",
   another: "Jokin muu",

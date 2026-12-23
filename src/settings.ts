@@ -9,7 +9,7 @@ import { assistantAt } from "./assistants.js";
 import { readCookie, setCookie } from "./cookies.js";
 import { Sealer } from "./crypto.js";
 import { encryptionKey, pinIsDigits, vaultOf, type Env, type WorkerEnv } from "./env.js";
-import { TICK, ask, escapeHtml, page, pick, pinField, type PageOptions } from "./html.js";
+import { TICK, ask, escapeHtml, page, pick, pinField, takesLong, type PageOptions } from "./html.js";
 import { clientKey, forgotPin, libraryName, pinError, signInAgain, viewFor } from "./signin.js";
 import { updatesLink } from "./updates.js";
 import { pinFingerprint, type PinResult } from "./vault.js";
@@ -110,8 +110,9 @@ async function isOpen(request: Request, env: Env, sealer: Sealer, epoch: number,
 /** The Origin check needs the referrer policy: with the default, browsers post "null". */
 const settingsPage = (v: View, o: Omit<PageOptions, "language">) => page({ referrerPolicy: "same-origin", language: v.language, ...o });
 
-const button = (action: string, label: string, cls: "go" | "quiet", hidden = "") =>
-  `<form method="post" action="/settings"><input type="hidden" name="action" value="${action}">${hidden}<button class="${cls}">${escapeHtml(label)}</button></form>`;
+/** `busy`: from `takesLong` */
+const button = (action: string, label: string, cls: "go" | "quiet", { hidden = "", busy = "" } = {}) =>
+  `<form method="post" action="/settings"><input type="hidden" name="action" value="${action}">${hidden}<button class="${cls}"${busy}>${escapeHtml(label)}</button></form>`;
 
 const backToSettings = ({ w }: View) => `<div class="end"><a class="go" href="/settings">${w.backToSettings}</a></div>`;
 
@@ -136,7 +137,7 @@ async function show(request: Request, v: View, version: string): Promise<Respons
     case "delete":
       return settingsPage(v, {
         title: w.deleteLogin,
-        body: `<p>${w.deleteLoginWhy}</p><div class="end">${button("forget", w.delete, "go")}<a class="quiet" href="/settings?show=login">${w.keep}</a></div>`,
+        body: `<p>${w.deleteLoginWhy}</p><div class="end">${button("forget", w.delete, "go", { busy: takesLong(w.deleting, w.stillWaiting) })}<a class="quiet" href="/settings?show=login">${w.keep}</a></div>`,
       });
     case "assistants":
       return v.env.LOCAL ? home(v, version) : assistants(v, v.env as WorkerEnv, searchParams.get("id") ?? undefined);
@@ -178,7 +179,7 @@ async function assistants(v: View, env: WorkerEnv, id?: string): Promise<Respons
     return settingsPage(v, {
       title: w.disconnectWho(app.name),
       body: `<p>${w.disconnectWhy}</p>${app.known ? "" : `<p>${escapeHtml(w.goesBackTo(app.host))}</p>`}
-<div class="end">${button("disconnect", w.disconnect, "go", `<input type="hidden" name="grant" value="${escapeHtml(app.grant)}">`)}<a class="quiet" href="/settings?show=assistants">${w.keep}</a></div>`,
+<div class="end">${button("disconnect", w.disconnect, "go", { hidden: `<input type="hidden" name="grant" value="${escapeHtml(app.grant)}">` })}<a class="quiet" href="/settings?show=assistants">${w.keep}</a></div>`,
     });
   }
   const lines = apps.map((a) => pick(a.name, w.since(day(a.createdAt, language)), { href: `/settings?show=assistants&id=${encodeURIComponent(a.grant)}` }));
