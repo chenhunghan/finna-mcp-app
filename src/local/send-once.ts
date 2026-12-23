@@ -18,8 +18,10 @@ export const sendOnce: Send = ({ url, method, headers, body }) =>
       let size = 0;
       res.on("data", (chunk: Buffer) => {
         size += chunk.length;
-        if (size > MAX_BYTES) return void req.destroy();
-        chunks.push(chunk);
+        if (size <= MAX_BYTES) return void chunks.push(chunk);
+        // Refused first: after destroy() the end can still come, and the start would pass for the whole page
+        reject(new Error("The page is too large"));
+        req.destroy();
       });
       res.on("end", () =>
         resolve({
