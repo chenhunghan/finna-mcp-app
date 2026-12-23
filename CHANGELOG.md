@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.1](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.1.0...finna-mcp-app-v0.1.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* never take the start of a page that is too large for the whole page ([#4](https://github.com/chenhunghan/finna-mcp-app/issues/4)) ([2e1833f](https://github.com/chenhunghan/finna-mcp-app/commit/2e1833fbcc4c94bfe56de9e5d949a1914331c427))
+
+
+### Documentation
+
+* list each release in the official MCP registry ([#7](https://github.com/chenhunghan/finna-mcp-app/issues/7)) ([404dedf](https://github.com/chenhunghan/finna-mcp-app/commit/404dedff1daed44dee3db0078bc8d33c29f4e8a4))
+
 ## 0.1.0 (2026-12-23)
 
 
