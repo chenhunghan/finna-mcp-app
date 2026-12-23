@@ -1,0 +1,125 @@
+# finna-mcp-app
+
+A self-hosted MCP server for people's own Finnish library account on Finna. It
+runs the same on a Cloudflare Worker and on the owner's computer. The READMEs
+are written for parents, in English and Finnish: change both.
+
+## Commands
+
+- `npm run check`, `npm run lint`
+- `npm test`: the client, desk, vault, tools, pages and local parts (seconds)
+- `npm run test:built`: the Worker in Miniflare with Chromium, and the built
+  local command (2 minutes; the first time: `npx playwright install chromium`)
+- `npm run build:local`: the local command, `dist/local/index.js`
+- `npm run libraries`: rewrites the list of libraries (4 open requests)
+- `npm run probe`: a person's own account, once. Never run it for them.
+
+## Rules
+
+- Everything here is public: no real names, card numbers, titles, places or what
+  someone's account holds, in code, tests, docs, commits or issues.
+- **Never contact a real Finna site's login or account pages**, in tests or by
+  hand. Tests use `test/emulator/`.
+- Finna's terms forbid automated use of what's behind a login. Signed-in pages
+  are opened only as a direct result of what a person asked: no background
+  work, no keep-alive, no schedule, no reading ahead, no alarms. One request at
+  a time, a second apart, and only the pages the question needs.
+- If the site refuses, limits or shows a captcha: stop and say so. Never look
+  for a way around it, and never make the `User-Agent` look like a browser.
+  Everything stops for an hour, except when Finna's own error page stands where
+  a title should be: then only titles do (`Site.refused`).
+- One refusal isn't one: "This action can only be performed after N seconds"
+  (`interval_captcha_not_passed`) names its own condition, as `Retry-After`
+  does. `Site` waits then, within these limits. Each has a test; don't widen one:
+  1. Only Finna's own page with status 403 and exactly that message, in the
+     language we asked for. Any other 403, a captcha, 429 or Cloudflare's own
+     answer is a refusal, as above.
+  2. The seconds it says and one more, 30 at most, once in a visit. A second
+     refusal is a no.
+  3. Only for reading a page. A change is never sent again: refused this way,
+     its outcome is unknown until a later read shows it.
+  4. The login itself is never sent again, only the page after it. If that
+     still fails and we hold the login, it's ended at Finna.
+  5. Nothing makes a session look older: no pages opened ahead of time, no
+     keeping it alive, the same `User-Agent`.
+- Don't build a reservation's address by hand: it comes from the title's page.
+- Don't write anywhere that this use is allowed.
+- A change is prepared first, which sends nothing, and sent once by
+  `library_confirm`. Its code is used up before it's sent. When the answer
+  isn't seen, the result is unknown: never send it again.
+- A login is counted before it's made and never repeated by itself. The card
+  number and library PIN are never stored.
+- Card numbers never leave the client: `withoutNumbers` goes on every text of
+  Finna's that can hold one.
+- Never log or print titles, names, card numbers, PINs or cookies. The probe
+  shows shapes only.
+- Read pages by class names, form fields and addresses, never by words: they
+  come in four languages. The one exception is the message above, which has no
+  mark of its own (`TOO_SOON` in `src/finna/page.ts`).
+- A page that failed is never an empty list. When the library's system is down,
+  Finna still draws "(0)", "You have no loans" and a total of 0: only an error
+  message tells the two apart. `troubleOn` decides, and a list counts as empty
+  only when the page says so. Anything else is "couldn't be read", for every
+  new page too.
+- A change went through when Finna's success message says so. It was refused
+  when there's an error and the thing is still on the list. Otherwise the
+  outcome is unknown.
+- NDL-VuFind2 is GPL-2.0: read it to understand the pages, never copy from it.
+- `src/catalogue/` imports nothing from the rest, so the search could be
+  published on its own. `src/finna/` knows neither MCP, Cloudflare nor Node.
+- `src/local/` never imports `src/index.ts` or the OAuth library. The local
+  server writes nothing to stdout or stderr: stdout belongs to MCP.
+- Pages: one question per screen, few words, WCAG 2.2 AA. All text is in
+  `src/words.ts`, in every language. A new page goes through `seePage`.
+- This server's PIN may be 4 characters; never require more than 6.
+- A test for a rule must fail when the rule's code is taken out. Try it.
+- Conventional commits. Never rename the bindings or the Durable Object class.
+
+## Releases and people's copies
+
+- This repository is public and deploys nothing. The Deploy to Cloudflare button
+  makes each person a private copy on GitHub, `finna-mcp-app-deployment`, which
+  Cloudflare builds from with `npm run deploy`.
+- release-please opens a release pull request from the commits on `main`.
+  Merging it tags `finna-mcp-app-vX.Y.Z`. Copies look for that once a day and
+  put it on their own `main`, so a release reaches people's servers by itself.
+- The button leaves `.github/` out. So the update workflow is also in `docs/`:
+  change both together. The build sets `UPDATES_OFF` while a copy lacks it, and
+  then the server's instructions and Settings link to `/updates/…`, which opens
+  GitHub's editor with it filled in.
+- A copy's workflow never updates itself. What may have to change belongs in
+  `scripts/`, which comes with each release.
+- Cloudflare writes the Worker's name and resource ids into a copy's
+  `wrangler.jsonc`. The new release's `scripts/merge-wrangler.mjs` merges it.
+  Change that file rarely, and add no `vars`: the Deploy form asks for each.
+- Never add a script called `build`: Cloudflare runs it before each deploy.
+
+## Seen and guessed
+
+Seen on a real Helmet account in December 2026: the login form and its fields,
+the cookies, that `loginToken` lasts 180 days, signs in alone and is replaced
+each time, logging out, and the frame of the account's pages. A title's page
+(`/Record/…`), some seconds into the visit, was answered with 403: Finna's own
+layout, signed in, with one `.alert-danger` that isn't a flash message. Its text
+wasn't noted.
+
+Why, probably: a minimum age of the session, in the published software since
+2026-12-22 (57dcabc). `FinnaSearch/Service.php`, `verifyCommandConditions`,
+refuses to look up titles before `[Search] sessionMinimumAge` seconds (10 in
+`config.ini.sample`, off by default) with `TooSoonException`, a 403, which
+`error/index.phtml` shows as such a page. Helmet's setting isn't public. The
+check is about titles, not about who asks: loans, reservations, fees and history
+look theirs up too, also in the answer to the login. The tab with the shelves
+writes no session (`AbstractRecord.php`, `ajaxtabAction`), so the title's page is
+opened before it. The open API is exempt, but has no field for shelves.
+
+Nobody has seen the waiting work yet. The probe reports it: the seconds asked
+for, and whether the page came after them.
+
+From the published software only: rows of any kind, error messages, the
+reservation form, every change, and every other library. Move a line up only when
+a probe report shows it, and never write whose account it was or what was on it.
+
+Can't be told from the pages: some of Finna's drivers (Axiell, Quria, Sierra)
+turn some errors into an empty list without a message. A login that fails
+because the library's system is down looks like a wrong PIN.

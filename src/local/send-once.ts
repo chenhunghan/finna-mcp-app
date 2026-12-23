@@ -1,0 +1,37 @@
+/**
+ * One exchange with a library's site from this computer, on a connection of
+ * its own. Node's fetch sends a request again by itself after an HTTP 421,
+ * and a renewal or reservation must go out once.
+ */
+import { request } from "node:https";
+import { MAX_BYTES, TIMEOUT_MS } from "../fetch-once.js";
+import type { Reply, Send } from "../finna/site.js";
+
+export const sendOnce: Send = ({ url, method, headers, body }) =>
+  new Promise<Reply>((resolve, reject) => {
+    const signal = AbortSignal.timeout(TIMEOUT_MS);
+    const failed = () => reject(signal.aborted ? new Error("No answer in time") : new Error("The connection broke off"));
+    // Uncompressed: nothing here unpacks an answer
+    const all = { ...headers, "Accept-Encoding": "identity", ...(body !== undefined && { "Content-Length": String(Buffer.byteLength(body)) }) };
+    const req = request(url, { method, headers: all, agent: false, signal }, (res) => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      res.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > MAX_BYTES) return void req.destroy();
+        chunks.push(chunk);
+      });
+      res.on("end", () =>
+        resolve({
+          status: res.statusCode ?? 0,
+          headers: { get: (name) => [res.headers[name.toLowerCase()] ?? null].flat().join(", ") || null },
+          setCookies: res.headers["set-cookie"] ?? [],
+          body: Buffer.concat(chunks).toString("utf8"),
+        }),
+      );
+      res.on("error", failed);
+    });
+    // "close" too: some answers, such as a 101, end without a response or an error
+    req.on("error", failed).on("close", failed);
+    req.end(body);
+  });

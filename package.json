@@ -1,0 +1,77 @@
+{
+  "name": "finna-mcp-app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Your Finnish library account (Helmet and the other libraries on Finna) for any AI assistant, as an MCP server on your own computer or your own Cloudflare Worker. Unofficial, not connected to Finna, the National Library or any library.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "finna",
+    "helmet",
+    "library",
+    "kirjasto"
+  ],
+  "homepage": "https://github.com/chenhunghan/finna-mcp-app#readme",
+  "bugs": "https://github.com/chenhunghan/finna-mcp-app/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chenhunghan/finna-mcp-app.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "finna-mcp-app": "dist/local/index.js"
+  },
+  "files": [
+    "dist/local"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "node scripts/update-bootstrap.mjs && wrangler deploy --var \"UPDATES_OFF:$(node scripts/update-bootstrap.mjs --var)\"",
+    "check": "tsc --noEmit",
+    "lint": "oxlint --deny-warnings",
+    "test": "vitest run",
+    "test:built": "vitest run --config vitest.built.config.ts",
+    "build:check": "wrangler deploy --dry-run --outdir dist/worker",
+    "build:local": "node scripts/build-local.mts",
+    "prepack": "npm run build:local",
+    "probe": "esbuild scripts/probe.mts --bundle --platform=node --format=esm --outfile=dist/probe.mjs --log-level=error && node dist/probe.mjs",
+    "libraries": "node scripts/libraries.mts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@types/node": "26.6.12",
+    "axe-core": "4.14.1",
+    "css-select": "7.0.0",
+    "domhandler": "6.0.1",
+    "domutils": "4.1.2",
+    "esbuild": "0.28.2",
+    "htmlparser2": "12.0.0",
+    "miniflare": "5.20261217.1",
+    "oxlint": "1.99.0",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0",
+    "zod": "4.6.7"
+  },
+  "allowScripts": {
+    "workerd@1.20261217.1": true
+  },
+  "cloudflare": {
+    "bindings": {
+      "OAUTH_KV": {
+        "description": "Leave as-is: Cloudflare creates this automatically for sign-in."
+      },
+      "OWNER_PIN": {
+        "description": "The only thing you need to enter. Choose a new PIN only you know, at least 4 characters. Not your library card's PIN. You enter it when you connect an AI assistant."
+      }
+    }
+  }
+}

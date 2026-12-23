@@ -1,0 +1,156 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { LIMITS, Vault, type Login, type SignInTransaction, type VaultStorage } from "../src/vault.js";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const CHANGE = { kind: "renew", loans: [{ id: "aaaaaaaa", title: "T", due: "2026-12-28", card: "Aino" }] } as const;
+const login = (savedAt = 1): Login => ({ library: "helmet", language: "fi", cookies: { loginToken: "secret-cookie" }, permanent: true, savedAt });
+const tx = (more: Partial<SignInTransaction> = {}): SignInTransaction => ({ kind: "signin", browser: "b", stage: "card", library: "helmet", ...more });
+
+let kept: Map<string, unknown>;
+let now: number;
+let vault: Vault;
+const storage: VaultStorage = {
+  get: async <T>(k: string) => structuredClone(kept.get(k)) as T | undefined,
+  put: async (k, v) => void kept.set(k, structuredClone(v)),
+  delete: async (k) => kept.delete(k),
+  list: async <T>({ prefix }: { prefix: string }) => new Map([...kept].filter(([k]) => k.startsWith(prefix))) as Map<string, T>,
+};
+const open = (pin = "1234") => new Vault(storage, { pin, encryptionKey: "ab".repeat(32) }, () => now);
+beforeEach(() => {
+  kept = new Map();
+  now = 1_000_000_000_000;
+  vault = open();
+});
+
+describe("this server's PIN", () => {
+  it("may be 4 characters, and has to be", async () => {
+    expect(await vault.checkPin("1234")).toEqual({ ok: true });
+    expect(await open("123").checkPin("123")).toEqual({ ok: false, reason: "unset" });
+  });
+
+  it("locks out the one who guesses, not the owner", async () => {
+    for (let i = 0; i < 4; i++) expect(await vault.checkPin("0000", "thief")).toEqual({ ok: false, reason: "wrong" });
+    expect(await vault.checkPin("0000", "thief")).toMatchObject({ reason: "locked" });
+    expect(await vault.checkPin("1234", "thief")).toMatchObject({ reason: "locked" });
+    expect(await vault.checkPin("1234", "owner")).toEqual({ ok: true });
+    now += 15 * MINUTE;
+    expect(await vault.checkPin("1234", "thief")).toEqual({ ok: true });
+  });
+
+  it("is refused to everyone after 50 wrong ones a day, until it's changed", async () => {
+    await vault.checkPin("1234");
+    for (let i = 0; i < LIMITS.maxFailuresPerDay; i++) await vault.checkPin("0000", `address ${i}`);
+    expect(await vault.checkPin("1234", "owner")).toMatchObject({ reason: "locked-for-all" });
+    const epoch = await vault.settingsEpoch();
+    expect(await open("9999").checkPin("9999", "owner")).toEqual({ ok: true });
+    expect(await vault.settingsEpoch()).toBe(epoch + 1);
+  });
+
+  it("counts guesses that are sent together", async () => {
+    const answers = await Promise.all(Array.from({ length: 10 }, () => vault.checkPin("0000", "thief")));
+    expect(answers.filter((a) => !a.ok && a.reason === "wrong")).toHaveLength(4);
+  });
+});
+
+describe("sign-ins at the library", () => {
+  it("are at most 5 an hour and 10 a day, counted before they're made", async () => {
+    const turns = await Promise.all(Array.from({ length: 7 }, () => vault.reserveLogin()));
+    expect(turns.filter((t) => t.ok)).toHaveLength(5);
+    now += HOUR;
+    for (let i = 0; i < 5; i++) expect(await vault.reserveLogin()).toEqual({ ok: true });
+    now += HOUR;
+    expect(await vault.reserveLogin()).toEqual({ ok: false, retryAfterMs: 22 * HOUR });
+    now += 22 * HOUR;
+    expect(await vault.reserveLogin()).toEqual({ ok: true });
+  });
+
+  it("begin once for each form that was shown", async () => {
+    await vault.putSignIn("t", tx());
+    expect(await Promise.all([vault.beginTry("t", 0), vault.beginTry("t", 0)])).toEqual(["helmet", null]);
+    expect(await vault.beginTry("t", 1)).toBe("helmet");
+    await vault.putSignIn("t", tx({ stage: "library", library: undefined }));
+    expect(await vault.beginTry("t", 0)).toBeNull();
+  });
+
+  it("are kept sealed, and once", async () => {
+    await vault.putSignIn("t", tx());
+    expect(await Promise.all([vault.saveLoginFor("t", login()), vault.saveLoginFor("t", login())])).toEqual([true, false]);
+    expect(JSON.stringify([...kept])).not.toContain("secret-cookie");
+    expect(await vault.login()).toEqual(login());
+    expect(await vault.loginInfo()).toEqual({ library: "helmet", language: "fi", permanent: true, savedAt: 1, ended: false });
+  });
+
+  it("aren't kept when they were deleted meanwhile, or their link was used by another", async () => {
+    await vault.putSignIn("t", tx());
+    await vault.forgetLogin();
+    expect(await vault.saveLoginFor("t", login())).toBe(false);
+    const { nonce } = (await vault.issueLinkNonce())!;
+    await vault.putSignIn("a", tx({ linkNonce: nonce }));
+    await vault.putSignIn("b", tx({ linkNonce: nonce }));
+    expect(await vault.saveLoginFor("a", login())).toBe(true);
+    expect(await vault.saveLoginFor("b", login(2))).toBe(false);
+    expect(await vault.peekLinkNonce(nonce)).toBe(false);
+  });
+
+  it("take new cookies only for the sign-in they belong to", async () => {
+    await vault.putSignIn("t", tx());
+    await vault.saveLoginFor("t", login(1));
+    await vault.keepCookies(2, { a: "other" });
+    expect((await vault.login())!.cookies).toEqual(login().cookies);
+    await vault.keepCookies(1, {});
+    expect(await vault.loginInfo()).toMatchObject({ ended: true });
+    await vault.forgetLogin();
+    await vault.keepCookies(1, { a: "back" });
+    expect(await vault.login()).toBeNull();
+  });
+});
+
+describe("a change that waits for the person's yes", () => {
+  it("is given out once, also to two who ask together", async () => {
+    const code = await vault.keepChange(structuredClone(CHANGE) as never);
+    expect(code).toMatch(/^[a-z0-9]{6,12}$/);
+    const both = await Promise.all([vault.takeChange(code), vault.takeChange(code)]);
+    expect(both).toEqual([CHANGE, null]);
+  });
+
+  it("is forgotten after 15 minutes, and with the sign-in", async () => {
+    const [one, two] = [await vault.keepChange(CHANGE as never), await vault.keepChange(CHANGE as never)];
+    await vault.forgetLogin();
+    expect(await vault.takeChange(one)).toBeNull();
+    const three = await vault.keepChange(CHANGE as never);
+    now += 15 * MINUTE;
+    expect(await vault.takeChange(three)).toBeNull();
+    expect(await vault.takeChange(two)).toBeNull();
+  });
+});
+
+describe("a refusal by the library's site", () => {
+  it("stops everything for an hour", async () => {
+    await vault.stop("helmet.finna.fi refused");
+    now += HOUR - 1;
+    expect(await vault.stopped()).toEqual({ why: "helmet.finna.fi refused", retryAfterMs: 1 });
+    now += 1;
+    expect(await vault.stopped()).toBeNull();
+  });
+
+  it("of a title stops only titles", async () => {
+    await vault.stop("no titles", "titles");
+    expect(await vault.stopped()).toBeNull();
+    now += HOUR - 1;
+    expect(await vault.stopped("titles")).toEqual({ why: "no titles", retryAfterMs: 1 });
+    now += 1;
+    expect(await vault.stopped("titles")).toBeNull();
+  });
+
+  it("of one card holds for a day, or until the next sign-in", async () => {
+    await vault.refuseCard("502");
+    expect(await vault.refusedCards()).toEqual(new Set(["502"]));
+    await vault.putSignIn("t", tx());
+    await vault.saveLoginFor("t", login());
+    expect(await vault.refusedCards()).toEqual(new Set());
+    await vault.refuseCard("502");
+    now += 24 * HOUR;
+    expect(await vault.refusedCards()).toEqual(new Set());
+  });
+});
