@@ -58,7 +58,7 @@ It can't pay fees, or change your PIN, address or messages. Use your library's o
 
 ## On Cloudflare
 
-For every assistant, on the web and on your phone too. Cloudflare's free plan is enough. So far it has only run in Cloudflare's own simulator.
+For every assistant, on the web and on your phone too. Cloudflare's free plan is enough. A first server made with the button below has worked since December 2026.
 
 You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and a free [GitHub](https://github.com/signup) account. Cloudflare puts your own copy of this program on GitHub, and runs your server from that copy.
 

@@ -58,7 +58,7 @@ Ohjelma ei maksa maksuja eikä vaihda PIN-koodiasi, osoitettasi tai viestiasetuk
 
 ## Cloudflaressa
 
-Kaikille avustajille, myös verkossa ja puhelimessa. Cloudflaren maksuton taso riittää. Tähän asti ohjelma on toiminut vain Cloudflaren omassa simulaattorissa.
+Kaikille avustajille, myös verkossa ja puhelimessa. Cloudflaren maksuton taso riittää. Ensimmäinen alla olevalla painikkeella tehty palvelin on toiminut joulukuusta 2026.
 
 Tarvitset maksuttoman [Cloudflare](https://dash.cloudflare.com/sign-up)-tilin ja maksuttoman [GitHub](https://github.com/signup)-tilin. Cloudflare tekee GitHubiin oman kopiosi tästä ohjelmasta, ja palvelimesi toimii siitä.
 
