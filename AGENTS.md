@@ -83,6 +83,13 @@ are written for parents, in English and Finnish: change both.
 - release-please opens a release pull request from the commits on `main`.
   Merging it tags `finna-mcp-app-vX.Y.Z`. Copies look for that once a day and
   put it on their own `main`, so a release reaches people's servers by itself.
+- `server.json` is the entry in the official MCP registry, which other lists copy.
+  The job `registry` sends it at each release (GitHub's sign-in, no token). It
+  leads only to the README: the command isn't on npm, and an address in it would
+  look like a hosted server. Keep the pointer to Finna's terms in its description.
+- To be found: `glama.json` lets the owner claim the Glama listing, and both
+  READMEs' first lines and questions use the words people search for. Claim
+  nothing there that isn't true.
 - The button leaves `.github/` out. So the update workflow is also in `docs/`:
   change both together. The build sets `UPDATES_OFF` while a copy lacks it, and
   then the server's instructions and Settings link to `/updates/…`, which opens

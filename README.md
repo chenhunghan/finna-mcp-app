@@ -1,8 +1,8 @@
-# finna-mcp-app
+# finna-mcp-app: an MCP server for Finnish library accounts (Finna, Helmet)
 
 [Suomeksi](README.fi.md)
 
-Ask your AI assistant about your family's library books: *"Which of our books are due this week?"*, *"Renew everything"*, *"Is anything ready to pick up?"*, *"Does our library have anything about volcanoes?"*. finna-mcp-app connects assistants such as Claude, ChatGPT and Muse to your own library account at Helmet, Vaski, Heili and [the other public libraries](src/catalogue/libraries.json) that use Finna. You run it yourself, in your own free Cloudflare account or on your own computer.
+Ask your AI assistant about your family's library books: *"Which of our books are due this week?"*, *"Renew everything"*, *"Is anything ready to pick up?"*, *"Does our library have anything about volcanoes?"*. finna-mcp-app is a free MCP server that connects assistants such as Claude, ChatGPT and Muse to your own library account at Helmet, Vaski, Heili and [the other public libraries](src/catalogue/libraries.json) that use Finna. You run it yourself, in your own free Cloudflare account or on your own computer.
 
 > **Unofficial.** It isn't made by, connected to or approved by Finna, the National Library of Finland or any library.
 
@@ -131,6 +131,20 @@ There are no automatic updates here. For a new version, run `git pull`, `npm ci`
 - **Forgot the PIN?** On Cloudflare, open your Worker, then **Settings** and **Variables and Secrets**, and change `OWNER_PIN`. On your computer, run `reset` and log in again.
 
 How your data is protected is in [SECURITY.md](SECURITY.md).
+
+## Questions and answers
+
+### Is there an MCP server for Finna or Helmet?
+
+This is one, unofficial. It's for an account at Helmet, Vaski, Heili or [another public library](src/catalogue/libraries.json) that uses Finna. It's new: see [what has been tried](#what-has-been-tried).
+
+### How do I ask Claude or ChatGPT about my library loans?
+
+Read about [Finna's terms](#read-this-first-finnas-terms) first. Then set this server up, connect your assistant, and ask *"Which of our books are due this week?"*. Claude Desktop, Claude Code and Codex can use it [on your own computer](#on-your-own-computer). ChatGPT, Muse, and Claude on the web or your phone need it [on Cloudflare](#on-cloudflare).
+
+### What does it cost?
+
+The server is free and open source, and Cloudflare's free plan is enough. Whether your assistant's plan lets you add your own MCP server is up to the company behind it.
 
 ## For developers
 
