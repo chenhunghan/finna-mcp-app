@@ -127,10 +127,10 @@ describe("sign-ins at the library", () => {
 
   it("begin once for each form that was shown", async () => {
     await vault.putSignIn("t", tx());
-    expect(await Promise.all([vault.beginTry("t", 0), vault.beginTry("t", 0)])).toEqual(["helmet", null]);
-    expect(await vault.beginTry("t", 1)).toBe("helmet");
+    expect(await Promise.all([vault.beginTry("t", 0, "helmet"), vault.beginTry("t", 0, "helmet")])).toEqual(["helmet", null]);
+    expect(await vault.beginTry("t", 1, "helmet")).toBe("helmet");
     await vault.putSignIn("t", tx({ stage: "library", library: undefined }));
-    expect(await vault.beginTry("t", 0)).toBeNull();
+    expect(await vault.beginTry("t", 0, "helmet")).toBeNull();
   });
 
   it("are kept sealed, and once", async () => {

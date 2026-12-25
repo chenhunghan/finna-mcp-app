@@ -59,7 +59,7 @@ export class TestServer {
   async signIn(card = CARD, library = "helmet") {
     const tx = `tx-${Math.random()}`;
     await this.vault.putSignIn(tx, { kind: "signin", browser: "", stage: "card", library });
-    const answer = await this.vault.signIn(tx, 0, "fi", card);
+    const answer = await this.vault.signIn(tx, 0, "fi", card, library);
     this.finna.requests = [];
     return answer;
   }

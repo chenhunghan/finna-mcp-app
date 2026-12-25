@@ -45,8 +45,8 @@ export class FinnaVault extends DurableObject<Env> {
   confirm(code: string) {
     return this.desk.confirm(code);
   }
-  /** `typedFor` is missing while an update is under way, from pages of the version before */
-  signIn(tx: string, tries: number, language: Language, card: { number: string; pin: string }, typedFor?: string) {
+  /** While an update is under way, a page of the version before gives no `typedFor`: then nothing is sent */
+  signIn(tx: string, tries: number, language: Language, card: { number: string; pin: string }, typedFor: string) {
     return this.desk.signIn(tx, tries, language, card, typedFor);
   }
   shelves(library: string | undefined, record: string, language: Language) {

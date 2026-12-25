@@ -44,9 +44,18 @@ describe("signing in", () => {
   it("sends a form that's clicked twice once", async () => {
     await t.vault.putSignIn("tx", { kind: "signin", browser: "", stage: "card", library: "helmet" });
     const wrong = { ...CARD, pin: "0000" };
-    const both = await Promise.all([t.vault.signIn("tx", 0, "fi", wrong), t.vault.signIn("tx", 0, "fi", wrong)]);
+    const both = await Promise.all([t.vault.signIn("tx", 0, "fi", wrong, "helmet"), t.vault.signIn("tx", 0, "fi", wrong, "helmet")]);
     expect(both.map((a) => !a.ok && a.problem)).toEqual(["wrong-login", "gone"]);
     expect(t.finna.failedLogins).toBe(1);
+  });
+
+  it("sends no card when the page doesn't say which library it was typed for", async () => {
+    // As a page of the version before, while an update is under way
+    await t.vault.putSignIn("tx", { kind: "signin", browser: "", stage: "card", library: "helmet" });
+    expect(await t.vault.signIn("tx", 0, "fi", CARD, undefined as never)).toMatchObject({ ok: false, problem: "gone" });
+    expect(t.finna.requests).toEqual([]);
+    // The form is still good
+    expect(await t.vault.signIn("tx", 0, "fi", CARD, "helmet")).toMatchObject({ ok: true });
   });
 
   it("again ends the sign-in before at the library too", async () => {

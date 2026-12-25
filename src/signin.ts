@@ -149,7 +149,7 @@ async function signInStep(v: View, request: Request, form: FormData, id: string,
   const pin = String(form.get("password") ?? "");
   // A card number is only for the library it was typed for, and each form is good for one sign-in
   const [library, tries] = String(form.get("at") ?? "").split(" ");
-  if (library !== tx.library || Number(tries) !== (tx.tries ?? 0)) return render(v, id, tx, failure(w, tx.failed), { number });
+  if (!library || library !== tx.library || Number(tries) !== (tx.tries ?? 0)) return render(v, id, tx, failure(w, tx.failed), { number });
   if (!number || !pin) return render(v, id, tx, { text: w.typeBoth, wrong: true }, { number });
   const answer = await vault.signIn(id, tx.tries ?? 0, libraryLanguage(request), { number, pin }, library);
   if (answer.ok) return finish(v, id, tx, true);
