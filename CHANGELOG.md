@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.4.0...finna-mcp-app-v0.4.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* a lost connection never keeps later questions waiting ([#19](https://github.com/chenhunghan/finna-mcp-app/issues/19)) ([b7df049](https://github.com/chenhunghan/finna-mcp-app/commit/b7df049ce2c3780507df2b4a7e2d0176938e0176))
+
 ## [0.4.0](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.3.1...finna-mcp-app-v0.4.0) (2026-12-25)
 
 
