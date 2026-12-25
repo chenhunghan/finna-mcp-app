@@ -49,7 +49,13 @@ are written for parents, in English and Finnish: change both.
   Objects. The object decides what is asked and when, and hands each exchange
   back (`src/relay.ts`). Every call that may ask the library's site goes through
   `visit()` there. It's where the users are, not a way around a refusal: that
-  still stops everything for an hour.
+  still stops everything for an hour. An assistant or a browser that hangs up
+  doesn't end the handler before the answer is there (`waitUntil`). When Cloudflare
+  ends it, a page is asked for once more, never a login or a change. That can use
+  the permanent login a second time: Finna still takes the one before the newest
+  (from the published software).
+- A refusal is one as soon as it begins, also when its page breaks off or is lost
+  with the handler (`refuses` in `src/finna/site.ts`).
 - Don't build a reservation's address by hand: it comes from the title's page.
 - Don't write anywhere that this use is allowed.
 - A change is prepared first, which sends nothing, and sent once by

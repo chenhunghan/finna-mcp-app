@@ -129,6 +129,27 @@ describe("the relay", () => {
     expect(lost).toHaveBeenCalledTimes(2);
   });
 
+  it("takes a no whose page breaks off for one, when it's asked from the object", async () => {
+    vi.stubGlobal("fetch", async () => new Response(new ReadableStream({ start: (c) => c.error(new Error("broke off")) }), { status: 403 }));
+    expect(await relayed({ url: "https://helmet.finna.fi/a", headers: {}, method: "GET" })).toMatchObject({ status: 403, body: "" });
+  });
+
+  it.each(["gone", "silent"])("takes a no for one that a handler told of before it was %s", async (how) => {
+    vi.useFakeTimers();
+    const direct = vi.fn();
+    vi.stubGlobal("fetch", direct);
+    const relay: Relay = async (_, refused) => {
+      refused({ status: 429, headers: [], setCookies: ["a=2"], body: "" });
+      return how === "gone" ? Promise.reject(new Error("The handler is gone")) : new Promise(() => undefined);
+    };
+    for (const method of ["GET", "POST"] as const) {
+      const said = through(relay, () => relayed({ url: "https://helmet.finna.fi/a", headers: {}, method }));
+      await vi.advanceTimersByTimeAsync(2 * TIMEOUT_MS);
+      expect(await said).toMatchObject({ status: 429, setCookies: ["a=2"] });
+    }
+    expect(direct).not.toHaveBeenCalled();
+  });
+
   it("isn't used on the owner's computer, where a function can't be handed over", async () => {
     const seen: unknown[] = [];
     const ns = { jurisdiction: () => ns, idFromName: () => "", get: () => ({}) };

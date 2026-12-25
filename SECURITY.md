@@ -43,6 +43,9 @@ pages pass through memory there, and aren't kept.
 - **Changes** are sent once. The code is used up before the change is sent, and
   the local command doesn't use Node's `fetch` for it, which can send a request
   twice. If the answer is lost, the result is called unknown.
+- **Hanging up doesn't make it ask twice.** Only when Cloudflare itself ends the
+  part that sends, a page is asked for once more: never a login or a change, and
+  not after a refusal, also when the page that came with that was lost.
 - **The server can't know whether a person said yes.** It only makes sure that a
   change was shown to the assistant first. Assistants ask before a tool that
   isn't read-only, unless the person has told them not to: only

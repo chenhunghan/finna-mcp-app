@@ -12,12 +12,17 @@ import type { Exchange, Reply, Send } from "./finna/site.js";
 
 /** A reply as it can cross between the two */
 type Carried = Omit<Reply, "headers"> & { headers: [string, string][] };
-/** Nothing when the site gave no answer. It throws only when the handler itself is gone. */
-export type Relay = (request: Exchange) => Promise<Carried | undefined>;
+/**
+ * Nothing when the site gave no answer. It throws only when the handler itself is
+ * gone. A no is told at once: the handler can be gone before its page is there.
+ */
+export type Relay = (request: Exchange, refused: (no: Carried) => void) => Promise<Carried | undefined>;
 
-const relay: Relay = async (request) => {
-  const reply = await fetchOnce(request).catch(() => undefined);
-  return reply && { ...reply, headers: [...(reply.headers as Headers)] };
+const carried = (reply: Reply): Carried => ({ ...reply, headers: [...(reply.headers as Headers)] });
+
+const relay: Relay = async (request, refused) => {
+  const reply = await fetchOnce(request, async (no) => refused(carried(no))).catch(() => undefined);
+  return reply && carried(reply);
 };
 
 /** In the `fetch` handler: a call to the vault that may ask the library's site. */
@@ -48,20 +53,24 @@ export const relayed: Send = async (request) => {
   const way = current.getStore();
   if (!way?.relay) return fetchOnce(request);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const lost = new Promise<undefined>((resolve) => {
+  let no: Carried | undefined;
+  const lost = new Promise<Carried | undefined>((resolve) => {
     timer = setTimeout(() => {
       way.relay = undefined;
-      resolve(undefined);
+      resolve(no);
     }, TIMEOUT_MS + MARGIN_MS);
   });
   let reply: Carried | undefined;
   try {
-    reply = await Promise.race([way.relay(request), lost]);
+    reply = await Promise.race([way.relay(request, (refused) => void (no = refused)), lost]);
   } catch (err) {
     way.relay = undefined;
-    // It may have been sent: only a page is asked for again, never a login or a change
-    if (request.method !== "GET") throw err;
-    return fetchOnce(request);
+    if (!no) {
+      // It may have been sent: only a page is asked for again, never a login or a change
+      if (request.method !== "GET") throw err;
+      return fetchOnce(request);
+    }
+    reply = no;
   } finally {
     clearTimeout(timer);
   }
