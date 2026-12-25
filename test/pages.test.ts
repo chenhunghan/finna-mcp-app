@@ -342,6 +342,33 @@ describe("the sign-in pages", () => {
     expect(s.t.finna.requests).toHaveLength(0);
   });
 
+  it("ask for the PIN once somebody has logged in, also from a link that was opened before", async () => {
+    const s = setUp("en");
+    const { w, t, env } = s;
+    const at = async (library?: string) => {
+      const v = await s.browser().open(await linkFor(env));
+      return library ? v.send({ library }) : v;
+    };
+    const [owner, early, late, same] = [await at("helmet"), await at(), await at("helmet"), await at("helmet")];
+    const other = { username: "20015550005678", password: "8765" };
+    // Sent before the owner's login is done, and answered after it
+    await Promise.all([owner.send({ username: CARD.number, password: CARD.pin }), same.send(other)]);
+    expect(owner.heading).toBe(w.loggedIn);
+    expect(same.heading).toBe(w.finished);
+    const mine = [...t.finna.permanent.keys()];
+    expect(mine).toHaveLength(1);
+    await early.send({ library: "helmet" });
+    await late.send(other);
+    for (const v of [early, late]) expect(v.heading).toBe(w.enterPin);
+    expect([...t.finna.permanent.keys()]).toEqual(mine);
+    // With the PIN it goes on where it was
+    await late.send({ pin: PIN });
+    expect(late.heading).toBe(w.logInTo);
+    await late.send(other);
+    expect(late.heading).toBe(w.loggedIn);
+    expect([...t.finna.permanent.keys()]).toEqual([expect.not.stringMatching(`^${mine[0]}$`)]);
+  });
+
   it("keep other sites and other browsers out of Settings", async () => {
     const s = setUp("en");
     const v = s.browser();

@@ -117,6 +117,8 @@ async function signInStep(v: View, request: Request, form: FormData, id: string,
   // Another tab or an earlier click used the link
   if (tx.linkNonce && !(await vault.peekLinkNonce(tx.linkNonce))) return linkUsedPage(v);
   const loaded: SignInStep = { stage: tx.stage, ...(tx.library !== undefined && { library: tx.library }) };
+  // Somebody has logged in since the link was opened: from now on it needs the PIN
+  if (tx.linkNonce && !tx.pinGiven && tx.stage !== "pin" && (await vault.loginInfo())) return showStep(v, id, { ...tx, stage: "pin" }, loaded);
   if (form.has("other") && tx.stage === "card") {
     const { library: _, failed: __, ...rest } = tx;
     return showStep(v, id, { ...rest, stage: "library" }, loaded);
@@ -133,7 +135,7 @@ async function signInStep(v: View, request: Request, form: FormData, id: string,
     const info = await vault.loginInfo();
     if (tx.kind === "authorize" && info && !info.ended) return finish(v, id, tx);
     const library = tx.library ?? info?.library;
-    return showStep(v, id, { ...tx, stage: library ? "card" : "library", ...(library && { library }) }, loaded);
+    return showStep(v, id, { ...tx, pinGiven: true, stage: library ? "card" : "library", ...(library && { library }) }, loaded);
   }
 
   if (tx.stage === "library") {

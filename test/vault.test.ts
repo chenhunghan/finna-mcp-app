@@ -93,6 +93,23 @@ describe("sign-ins at the library", () => {
     expect(await vault.peekLinkNonce(nonce)).toBe(false);
   });
 
+  it("from a link need this server's PIN once somebody is signed in", async () => {
+    const link = async (more: Partial<SignInTransaction> = {}) => {
+      await vault.putSignIn("t", tx({ linkNonce: (await vault.issueLinkNonce())!.nonce, ...more }));
+      return "t";
+    };
+    expect(await vault.saveLoginFor(await link(), login(1))).toBe(true);
+    expect(await vault.saveLoginFor(await link(), login(2))).toBe(false);
+    expect((await vault.loginInfo())!.savedAt).toBe(1);
+    expect(await vault.saveLoginFor(await link({ pinGiven: true }), login(3))).toBe(true);
+    // From Settings: that's behind the PIN itself
+    await vault.putSignIn("s", tx());
+    expect(await vault.saveLoginFor("s", login(4))).toBe(true);
+    // One that can't be opened any more counts as none, as on the link's first page
+    kept.set("login", "sealed.otherwise");
+    expect(await vault.saveLoginFor(await link(), login(5))).toBe(true);
+  });
+
   it("take new cookies only for the sign-in they belong to", async () => {
     await vault.putSignIn("t", tx());
     await vault.saveLoginFor("t", login(1));
