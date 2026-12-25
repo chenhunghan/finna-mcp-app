@@ -380,7 +380,9 @@ export class Account {
     if (!before?.id || before.id === now?.id || this.isClosed(before)) return;
     this.now = before;
     // It's only a courtesy: what was asked for is already done
-    await this.site.open(`/LibraryCards/selectCard?cardID=${encodeURIComponent(before.id)}`, { from: LOANS, stay: true }).catch(() => undefined);
+    const back = await this.site.open(`/LibraryCards/selectCard?cardID=${encodeURIComponent(before.id)}`, { from: LOANS, stay: true }).catch(() => undefined);
+    // A refused card that the person chose meanwhile isn't the one that's shown any more
+    if (back) for (const card of this.refused) card.shown = false;
   }
 
   // ── Reservations ──────────────────────────────────

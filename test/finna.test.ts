@@ -814,6 +814,27 @@ describe("a change", () => {
     expect(account.refused).toEqual([{ id: "502", shown: true }]);
   });
 
+  it.each([
+    ["is", false],
+    ["couldn't be", true],
+  ] as const)("knows which card Finna shows after a refused one was chosen meanwhile and the first %s put back", async (_, lost) => {
+    const v = await signedIn();
+    v.finna.cards.push({ ...v.finna.card("502"), id: "503", number: "20015550009012", name: "Olli", savedPin: "old" });
+    const { send } = v.finna;
+    v.finna.send = async (r) => {
+      if (lost && r.url.includes("cardID=501")) throw new Error("no answer");
+      const answer = await send(r);
+      // While Aino's card is being opened, the person chooses Olli's
+      if (r.url.includes("cardID=502")) v.finna.shown = "503";
+      return answer;
+    };
+    const account = v.account();
+    await account.loans("Aino").catch(() => undefined);
+    expect(v.finna.failedLogins).toBe(1);
+    expect(v.finna.shown).toBe(lost ? "503" : "501");
+    expect(account.refused).toEqual([{ id: "503", shown: lost }]);
+  });
+
   it("never picks between two pickup libraries, or whose card", async () => {
     const v = await signedIn();
     const reserve = (place?: string, card?: string) => v.account().prepareReservation("helmet.300", place, card).catch((e: Error) => e.message);
