@@ -2,7 +2,7 @@
 
 [In English](README.md)
 
-Kysy tekoälyavustajaltasi perheen kirjastokirjoista: *"Mitkä kirjat pitää palauttaa tällä viikolla?"*, *"Uusi kaikki lainat"*, *"Onko mitään noudettavana?"*, *"Löytyykö kirjastosta mitään tulivuorista?"*. finna-mcp-app on maksuton MCP-palvelin, joka yhdistää avustajan, kuten Clauden, ChatGPT:n tai Musen, omaan kirjastotiliisi Helmetissä, Vaskissa, Heilissä tai [muussa yleisessä kirjastossa](src/catalogue/libraries.json), jolla on oma Finna-sivusto. Käytät ohjelmaa itse, joko omalla maksuttomalla Cloudflare-tililläsi tai omalla tietokoneellasi.
+Kysy tekoälyavustajaltasi perheen kirjastokirjoista: *"Mitkä kirjat pitää palauttaa tällä viikolla?"*, *"Uusi kaikki lainat"*, *"Onko mitään noudettavana?"*, *"Löytyykö kirjastosta mitään tulivuorista?"*. finna-mcp-app on maksuton MCP-palvelin, joka yhdistää avustajan, kuten Clauden, ChatGPT:n tai Musen, omaan kirjastotiliisi Helmetissä, Vaskissa, Heilissä tai [muussa yleisessä kirjastossa](src/catalogue/libraries.json), jolla on oma Finna-sivusto. Käytät ohjelmaa itse, joko omalla maksuttomalla Cloudflare-tililläsi tai omalla tietokoneellasi. [Myös lasten kortit](#lasten-kortit-ja-muistutukset), ja muistutus ennen eräpäivää.
 
 > **Epävirallinen.** Ohjelma ei ole Finnan, Kansalliskirjaston tai minkään kirjaston tekemä, hyväksymä tai niihin yhteydessä.
 
@@ -29,6 +29,26 @@ Ohjelma toimii näin, jotta se pysyisi lähellä sitä, että yksi ihminen käyt
 
 Aineistohaku on erillinen. Se käyttää Finnan [avointa rajapintaa](https://www.kiwi.fi/spaces/Finna/pages/51842373), jota saa käyttää kuka tahansa, ja toimii ilman kirjautumista.
 
+## Lasten kortit ja muistutukset
+
+Yksi kirjautuminen voi näyttää koko perheen kortit. Lapsille ei tarvita omia kirjautumisia.
+
+1. Kirjaudu omalla kortillasi kirjastosi Finna-sivustolle, esimerkiksi osoitteessa [helmet.finna.fi](https://helmet.finna.fi).
+2. Avaa siellä **Kirjastokortit** ja lisää jokaisen lapsen kortti: numero ja PIN-koodi.
+3. Anna kortille lapsen nimi. Avustajasi käyttää näitä nimiä.
+
+Muuta ei tarvita: avustajasi löytää uudet kortit, kun se seuraavan kerran katsoo tiliäsi. Kysy sitten vaikka *"Mitä Annalla on lainassa?"* tai pyydä *"Uusi kaikki Annan kortin lainat"*.
+
+**Muistutus ennen eräpäivää.** Ohjelma ei lähetä itse mitään, joten tee avustajaasi ajastettu tehtävä, jos se osaa niitä. Esimerkiksi:
+
+```text
+Katso joka päivä kello 17 perheen kaikki kirjastokortit. Kerro, mitkä lainat erääntyvät 3 päivän sisällä, mitkä varaukset ovat noudettavissa ja onko maksuja. Ehdota uusimista, jos lainan voi uusia. Jos jotakin korttia ei voitu lukea, sano se.
+```
+
+Kerran päivässä riittää. Ajastettu tehtävä on lähempänä automaattista käyttöä, jonka [Finnan käyttöehdot](#lue-ensin-finnan-käyttöehdot) kieltävät, kuin yksittäinen kysymys. Päätät siis itse.
+
+Useaa korttia samalla tilillä ei ole vielä kokeiltu oikeassa kirjastossa. Vertaa ensimmäistä vastausta kirjastosi omaan sivustoon ja pidä kirjaston omat muistutukset päällä.
+
 ## Mitä se osaa
 
 | Kysyt | Se käyttää |
@@ -45,8 +65,6 @@ Aineistohaku on erillinen. Se käyttää Finnan [avointa rajapintaa](https://www
 Uusimisen, varauksen ja poiston lähettää vain `library_confirm`, koodilla joka toimii kerran. Avustajasi pitäisi kysyä sinulta ennen sitä. Palvelin ei voi tarkistaa, kysyikö se, joten älä anna avustajallesi pysyvää lupaa käyttää työkalua `library_confirm`.
 
 Ohjelma ei maksa maksuja eikä vaihda PIN-koodiasi, osoitettasi tai viestiasetuksiasi. Tee ne kirjastosi omalla sivustolla.
-
-**Koko perhe.** Lisää lasten kortit omalle tilillesi kirjastosi Finna-sivustolla, kohdassa Kirjastokortit. Silloin yksi kirjautuminen näyttää ne kaikki, niillä nimillä jotka annoit.
 
 ### Mitä on kokeiltu
 
