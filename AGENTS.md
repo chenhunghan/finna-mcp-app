@@ -58,6 +58,8 @@ are written for parents, in English and Finnish: change both.
 - Read pages by class names, form fields and addresses, never by words: they
   come in four languages. The one exception is the message above, which has no
   mark of its own (`TOO_SOON` in `src/finna/page.ts`).
+- Only Finna's own sign-in (its form, link or address) means that the login has
+  ended. Any other page without Log out leaves it as it is.
 - A page that failed is never an empty list. When the library's system is down,
   Finna still draws "(0)", "You have no loans" and a total of 0: only an error
   message tells the two apart. `troubleOn` decides, and a list counts as empty

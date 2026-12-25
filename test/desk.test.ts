@@ -123,6 +123,20 @@ describe("questions", () => {
     expect(await t.vault.loginInfo()).toMatchObject({ ended: true });
   });
 
+  it.each([
+    ["loans", () => loans()],
+    ["fees", () => t.vault.read({ ask: "fees" })],
+  ])("keep the sign-in when a page that isn't Finna's stands in for it (%s)", async (_, ask) => {
+    await t.signIn();
+    t.finna.refuses = { status: 200, body: "<html><title>Huoltokatko</title><h1>Huoltokatko</h1></html>" };
+    for (let i = 0; i < 3; i++) expect(await ask()).toMatchObject({ ok: false, problem: "offline" });
+    // One page a question, and never another login
+    expect(t.finna.requests.map((r) => r.method)).toEqual(["GET", "GET", "GET"]);
+    expect(await t.vault.loginInfo()).toMatchObject({ ended: false });
+    t.finna.refuses = undefined;
+    expect(await ask()).toMatchObject({ ok: true });
+  });
+
   it("are at most 60 an hour", async () => {
     await t.signIn();
     for (let i = 0; i < 60; i++) await t.vault.rateLimit("questions", 60, 3_600_000);

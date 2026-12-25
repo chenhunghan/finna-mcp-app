@@ -47,6 +47,11 @@ export class Page {
     return one('a[href$="/MyResearch/Logout"]', this.doc) !== null;
   }
 
+  /** Finna asks to sign in: its form or its link. A page with neither this nor Log out isn't one of Finna's own, for example one about maintenance. */
+  get signedOut(): boolean {
+    return !this.signedIn && (this.url.pathname === "/MyResearch/UserLogin" || one('form[name="loginForm"], a[href*="/MyResearch/UserLogin"]', this.doc) !== null);
+  }
+
   /** Messages about what was just done, by kind */
   messages(kind: "success" | "danger" | "warning" | "info"): string {
     return tidy(all(`.flash-message.alert-${kind}`, this.doc).map(textOf).join(" "));
