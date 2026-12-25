@@ -277,14 +277,16 @@ export class Account {
   private async open(path: string, from?: string, card = this.now): Promise<Page> {
     const page = await this.site.open(path, from ? { from } : {});
     if (!page.signedIn) throw new FinnaError("signed-out", "Finna needs a new sign-in.");
-    if (this.noteRefusal(page, card)) throw cardRefused();
+    if (this.noteRefusal(page, card)) throw !card || shows(page, card) ? cardRefused() : new FinnaError("unexpected", "Another card was chosen on the library's site meanwhile. Ask again.");
     return page;
   }
 
   /** True when the page asks for the card's PIN: the library refused the one that Finna has saved. It can come on any page. */
   private noteRefusal(page: Page, card: Pick<Card, "id"> | undefined = this.now): boolean {
     if (!one('input[name="cat_username"]', page.doc)) return false;
-    this.refused.push({ id: card?.id ?? "", shown: card?.id === this.before?.id });
+    // The person can have chosen another card meanwhile: the PIN is that one's, and it stays the one that Finna shows
+    const other = card && !shows(page, card) ? cardsOf(page).find((c) => c.shown) : undefined;
+    this.refused.push({ id: (other ?? card)?.id ?? "", shown: other !== undefined || card?.id === this.before?.id });
     return true;
   }
 

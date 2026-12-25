@@ -792,6 +792,28 @@ describe("a change", () => {
     expect(account.refused).toEqual([{ id, shown: id === "501" }]);
   });
 
+  it.each([
+    ["renew", "page=2"],
+    ["renew", "renewSelected"],
+  ] as const)("notes a refused PIN for the card it's from, when the person chose that one meanwhile (%s, at %s)", async (kind, at) => {
+    const v = await signedIn();
+    v.finna.pageSize = 1;
+    const change = (await prepared(v))[kind];
+    const { send } = v.finna;
+    v.finna.send = async (r) => {
+      if (v.finna.shown === "501" && `${r.method} ${r.url} ${r.body ?? ""}`.includes(at)) {
+        v.finna.shown = "502";
+        v.finna.card("502").savedPin = "old";
+      }
+      return send(r);
+    };
+    const account = v.account();
+    await account.send(change).catch(() => undefined);
+    expect(v.finna.failedLogins).toBe(1);
+    // Finna goes on showing it, so the next question's first page would try it too
+    expect(account.refused).toEqual([{ id: "502", shown: true }]);
+  });
+
   it("never picks between two pickup libraries, or whose card", async () => {
     const v = await signedIn();
     const reserve = (place?: string, card?: string) => v.account().prepareReservation("helmet.300", place, card).catch((e: Error) => e.message);
