@@ -365,7 +365,8 @@ export class Account {
 
   private async restore(): Promise<void> {
     const { before, now } = this;
-    if (!before?.id || before.id === now?.id) return;
+    // One whose PIN was refused stays unopened: that would be another try
+    if (!before?.id || before.id === now?.id || this.refused.some((r) => r.id === before.id)) return;
     this.now = before;
     // It's only a courtesy: what was asked for is already done
     await this.site.open(`/LibraryCards/selectCard?cardID=${encodeURIComponent(before.id)}`, { from: LOANS, stay: true }).catch(() => undefined);

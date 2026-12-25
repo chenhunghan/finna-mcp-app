@@ -122,7 +122,7 @@ There are no automatic updates here. For a new version, run `git pull`, `npm ci`
 ## Good to know
 
 - **What you ask about goes to your assistant's company,** as if you'd pasted it into the chat. That includes the titles your children have borrowed.
-- **Finna shows one card at a time.** While this program looks at another card, Finna shows that one in your browser too. It changes back afterwards.
+- **Finna shows one card at a time.** While this program looks at another card, Finna shows that one in your browser too. It changes back afterwards, unless the library has just refused that card's PIN.
 - **Reserving can cost money.** Some libraries charge for a reservation that nobody picks up.
 - **"I don't know whether it worked."** If the library's answer to a change gets lost, your assistant says so, and nothing is sent again. Ask for your loans or reservations to see.
 - **"Not read" isn't "nothing".** If the library's system is down, your assistant gets the library's own message instead of an empty list. But some libraries' systems can fail without Finna noticing. Then Finna itself says that you have no loans, and so does this program. If that surprises you, ask again later.

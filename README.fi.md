@@ -122,7 +122,7 @@ Täällä ei ole automaattisia päivityksiä. Kun haluat uuden version, suorita 
 ## Hyvä tietää
 
 - **Se, mitä kysyt, menee avustajasi yritykselle,** aivan kuin olisit liittänyt sen keskusteluun. Myös lasten lainaamien kirjojen nimet.
-- **Finna näyttää yhden kortin kerrallaan.** Kun ohjelma katsoo toista korttia, Finna näyttää sen myös selaimessasi. Lopuksi ohjelma vaihtaa kortin takaisin.
+- **Finna näyttää yhden kortin kerrallaan.** Kun ohjelma katsoo toista korttia, Finna näyttää sen myös selaimessasi. Lopuksi ohjelma vaihtaa kortin takaisin, paitsi jos kirjasto juuri hylkäsi sen PIN-koodin.
 - **Varaaminen voi maksaa.** Jotkin kirjastot veloittavat noutamatta jääneestä varauksesta.
 - **"En tiedä, onnistuiko se."** Jos kirjaston vastaus muutokseen katoaa matkalla, avustajasi kertoo sen, eikä mitään lähetetä uudelleen. Tarkista asia kysymällä lainojasi tai varauksiasi.
 - **"Ei voitu lukea" ei tarkoita "ei mitään".** Jos kirjaston järjestelmä ei toimi, avustajasi saa kirjaston oman viestin eikä tyhjää listaa. Joidenkin kirjastojen järjestelmä voi kuitenkin pettää niin, ettei Finna huomaa sitä. Silloin Finna itse sanoo, ettei sinulla ole lainoja, ja niin sanoo tämäkin ohjelma. Jos se yllättää, kysy myöhemmin uudelleen.

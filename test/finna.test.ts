@@ -551,6 +551,13 @@ describe("gently", () => {
     expect(v.finna.failedLogins).toBe(failed);
   });
 
+  it.each([undefined, "card …34", "Aino"])("doesn't put a card back whose PIN was just refused (asked for %s)", async (card) => {
+    const v = await signedIn();
+    v.finna.card("501").savedPin = "old";
+    await v.account().loans(card).catch(() => undefined);
+    expect(paths(v)).not.toContain("GET /LibraryCards/selectCard?cardID=501");
+  });
+
   it("follows a long list only so far", async () => {
     const finna = new FakeFinna();
     finna.pageSize = 1;
