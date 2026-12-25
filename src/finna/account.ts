@@ -267,18 +267,25 @@ export class Account {
       throw unknown;
     }
     if (!page.signedIn) throw new UnknownOutcomeError(`Finna ended the sign-in while ${what} was sent.`);
+    this.noteRefusal(page, card);
     if (!shows(page, card)) throw new UnknownOutcomeError(`Another card was chosen on the library's site while ${what} was sent, so it may have been made for that one.`);
     return page;
   }
 
   // ── Pages ─────────────────────────────────────────
 
-  private async open(path: string, from?: string): Promise<Page> {
+  private async open(path: string, from?: string, card = this.now): Promise<Page> {
     const page = await this.site.open(path, from ? { from } : {});
     if (!page.signedIn) throw new FinnaError("signed-out", "Finna needs a new sign-in.");
-    // The library's own answer to the PIN that Finna has saved for this card
-    if (one('input[name="cat_username"]', page.doc)) throw cardRefused();
+    if (this.noteRefusal(page, card)) throw cardRefused();
     return page;
+  }
+
+  /** True when the page asks for the card's PIN: the library refused the one that Finna has saved. It can come on any page. */
+  private noteRefusal(page: Page, card: Pick<Card, "id"> | undefined = this.now): boolean {
+    if (!one('input[name="cat_username"]', page.doc)) return false;
+    this.refused.push({ id: card?.id ?? "", shown: card?.id === this.before?.id });
+    return true;
   }
 
   /** A card's loans, page by page, and why they may not be all */
@@ -328,9 +335,7 @@ export class Account {
     if (!cards.length) cards.push({ id: "", label: "card", shown: true });
     this.now ??= cards.find((c) => c.shown);
     this.before ??= this.now;
-    const refused = one('input[name="cat_username"]', page.doc) !== null;
-    if (!refused) return { page, cards };
-    this.refused.push({ id: this.now?.id ?? "", shown: true });
+    if (!this.noteRefusal(page)) return { page, cards };
     this.now = undefined;
     return { cards };
   }
@@ -340,12 +345,9 @@ export class Account {
     if (this.skip.has(card.id) || this.refused.some((r) => r.id === card.id)) throw cardRefused();
     if (!card.id) return this.open(path);
     this.now = undefined;
-    let page = await this.open(`/LibraryCards/selectCard?cardID=${encodeURIComponent(card.id)}`, path).catch((err: unknown) => {
-      if (err instanceof FinnaError && err.problem === "card-refused") this.refused.push({ id: card.id, shown: false });
-      throw err;
-    });
+    let page = await this.open(`/LibraryCards/selectCard?cardID=${encodeURIComponent(card.id)}`, path, card);
     // Finna goes back to the page it was asked from, but doesn't have to
-    if (page.url.pathname !== new URL(path, page.url).pathname) page = await this.open(path);
+    if (page.url.pathname !== new URL(path, page.url).pathname) page = await this.open(path, undefined, card);
     if (cardsOf(page).find((c) => c.shown)?.id !== card.id) throw new FinnaError("unexpected", "Finna didn't change to the card that was asked for.");
     this.now = card;
     return page;

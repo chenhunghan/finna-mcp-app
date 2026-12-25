@@ -759,6 +759,31 @@ describe("a change", () => {
     else expect(outcome).toMatchObject({ name: "UnknownOutcomeError", message: expect.stringContaining("Another card was chosen") });
   });
 
+  it.each([
+    ["renew", "501", "page=2"],
+    ["renew", "502", "page=2"],
+    ["renew", "501", "renewSelected"],
+    ["reserve", "502", "GET https://helmet.finna.fi/Record/helmet.300/Hold?"],
+    ["reserve", "502", "placeHold"],
+    ["cancel", "502", "cancelSelected"],
+    ["move", "502", "GET https://helmet.finna.fi/Holds/Edit?"],
+    ["move", "502", "updateHolds"],
+  ] as const)("tries a PIN once that's refused on the way (%s, card %s, at %s)", async (kind, id, at) => {
+    const v = await signedIn();
+    v.finna.pageSize = 1;
+    const change = (await prepared(v))[kind];
+    const { send } = v.finna;
+    v.finna.send = async (r) => {
+      if (v.finna.shown === id && `${r.method} ${r.url} ${r.body ?? ""}`.includes(at)) v.finna.card(id).savedPin = "old";
+      return send(r);
+    };
+    const account = v.account();
+    await account.send(change).catch(() => undefined);
+    expect(v.finna.failedLogins).toBe(1);
+    // So that the next question doesn't try it either
+    expect(account.refused).toEqual([{ id, shown: id === "501" }]);
+  });
+
   it("never picks between two pickup libraries, or whose card", async () => {
     const v = await signedIn();
     const reserve = (place?: string, card?: string) => v.account().prepareReservation("helmet.300", place, card).catch((e: Error) => e.message);
