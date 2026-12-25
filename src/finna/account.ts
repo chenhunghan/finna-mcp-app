@@ -181,7 +181,7 @@ export class Account {
         const form = one('form[name="renewals"]', page.doc);
         const token = attr(form && one('input[name="csrf"]', form), "value");
         const fields: Fields = [...(token ? ([["csrf", token]] as Fields) : []), ["renewSelected", "1"], ...mine.map((l): [string, string] => ["renewSelectedIDS[]", l.renewValue!])];
-        const answer = await this.change(page.url.pathname + page.url.search, fields, `renewing ${mine.length} loans`).catch((err: unknown) => {
+        const answer = await this.change(page.url.pathname + page.url.search, fields, `renewing ${mine.length} loans`, card).catch((err: unknown) => {
           if (!(err instanceof UnknownOutcomeError)) throw err;
           return null;
         });
@@ -219,7 +219,7 @@ export class Account {
       }
       fields = set(fields, attr(select, "name")!, change.pickup.value);
     }
-    const answer = await this.change(page.url.pathname + page.url.search, set(fields, "placeHold", "1"), "the reservation");
+    const answer = await this.change(page.url.pathname + page.url.search, set(fields, "placeHold", "1"), "the reservation", change.card);
     const good = answer.messages("success");
     if (good) return { results: [{ title, ok: true, said: answer.messages("warning") }] };
     const bad = answer.messages("danger") || answer.blocks;
@@ -231,7 +231,7 @@ export class Account {
     const { hold } = await this.findHold(change.hold.id, change.card);
     const { title } = change.hold;
     if (hold.title !== title || !hold.cancelValue) throw notPossible("This changed since the person was asked. Nothing was sent; ask again.");
-    const answer = await this.change(HOLDS, [["cancelSelected", "1"], ["confirm", "1"], ["selectedIDS[]", hold.cancelValue]], "cancelling the reservation");
+    const answer = await this.change(HOLDS, [["cancelSelected", "1"], ["confirm", "1"], ["selectedIDS[]", hold.cancelValue]], "cancelling the reservation", change.card);
     const still = stillThere(change, answer);
     if (answer.messages("success") && !still) return { results: [{ title, ok: true }] };
     if (answer.error && still) return { results: [{ title, ok: false, said: answer.error }] };
@@ -249,7 +249,7 @@ export class Account {
     const action = page.link(attr(form, "action") || page.url.href);
     if (!action) throw new FinnaError("unexpected", "The form leads to another site.");
     const fields = set(set(fieldsOf(form), attr(select, "name")!, change.pickup.value), "updateHolds", "1");
-    const answer = await this.change(action, fields, "changing the pickup library");
+    const answer = await this.change(action, fields, "changing the pickup library", change.card);
     // Also when the list that follows couldn't be read: Finna says how the change went before it reads that
     if (answer.messages("success")) return { results: [{ title, ok: true }] };
     if (answer.error && stillThere(change, answer)) return { results: [{ title, ok: false, said: answer.error }] };
@@ -257,7 +257,7 @@ export class Account {
   }
 
   /** Sends one change. Whatever goes wrong from here on, it may have reached the library. */
-  private async change(path: string, post: Fields, what: string): Promise<Page> {
+  private async change(path: string, post: Fields, what: string, card: Pick<Card, "id">): Promise<Page> {
     let page: Page;
     try {
       page = await this.site.open(path, { post, sends: "change", from: path });
@@ -267,6 +267,7 @@ export class Account {
       throw unknown;
     }
     if (!page.signedIn) throw new UnknownOutcomeError(`Finna ended the sign-in while ${what} was sent.`);
+    if (!shows(page, card)) throw new UnknownOutcomeError(`Another card was chosen on the library's site while ${what} was sent, so it may have been made for that one.`);
     return page;
   }
 
@@ -281,12 +282,13 @@ export class Account {
   }
 
   /** A card's loans, page by page, and why they may not be all */
-  private async loansFrom(first: Page, { id }: Card): Promise<{ pages: { page: Page; loans: Loan[] }[]; more: boolean; problem?: string }> {
-    const pages = [{ page: first, loans: loansOn(first, id) }];
+  private async loansFrom(first: Page, card: Card): Promise<{ pages: { page: Page; loans: Loan[] }[]; more: boolean; problem?: string }> {
+    const pages = [{ page: first, loans: loansOn(first, card.id) }];
     let next = nextPage(first);
     while (next && pages.length < MAX_PAGES) {
       const page = await this.open(next);
-      pages.push({ page, loans: loansOn(page, id) });
+      if (!shows(page, card)) throw new FinnaError("unexpected", "Another card was chosen on the library's site meanwhile. Ask again.");
+      pages.push({ page, loans: loansOn(page, card.id) });
       next = nextPage(page);
     }
     const problem = [...new Set(pages.flatMap((p) => troubleOn(p.page, "list", p.loans.length) ?? []))].join(" ");
@@ -414,6 +416,8 @@ export class Account {
       throw notPossible(why ? `Finna says: ${withoutNumbers(why)}` : `This one can't be reserved here as a whole, for example because each volume or issue is reserved on its own. See ${this.site.origin}${path}`);
     }
     const formPage = await this.open(link, path);
+    // The form has no card of its own: Finna reserves for the one that's chosen when it's sent
+    if (!shows(formPage, on)) throw notPossible("Another card was chosen on the library's site meanwhile. Nothing was sent; ask again.");
     const form = one('form[name="placeHold"]', formPage.doc);
     if (!form) {
       const why = formPage.messages("danger") || formPage.blocks;
@@ -425,6 +429,12 @@ export class Account {
     }
     return { page: formPage, title, card: { id: on.id, label: on.label }, form, select: one('select[name="gatheredDetails[pickUpLocation]"]', form) };
   }
+}
+
+/** False when the page is another card's: the person can change the card in their own browser at any time. Not every page says whose it is. */
+function shows(page: Page, { id }: Pick<Card, "id">): boolean {
+  const shown = cardsOf(page).find((c) => c.shown);
+  return !id || !shown?.id || shown.id === id;
 }
 
 const shortHold = ({ id, title, state, pickup }: Hold) => ({ id, title, state, ...(pickup && { pickup }) });

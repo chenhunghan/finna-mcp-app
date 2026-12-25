@@ -701,6 +701,42 @@ describe("a change", () => {
     expect(v.finna.changes).toEqual([]);
   });
 
+  /** In their own browser the person chooses another card, right before this request. */
+  const switched = (v: Visits, to: string, before: string) => {
+    const { send } = v.finna;
+    v.finna.send = async (r) => {
+      if (`${r.method} ${r.url} ${r.body ?? ""}`.includes(before)) {
+        v.finna.shown = to;
+        v.finna.send = send;
+      }
+      return send(r);
+    };
+  };
+
+  it.each(["AjaxTab", "GET https://helmet.finna.fi/Record/helmet.300/Hold?"])("isn't sent when the person chose another card meanwhile (before %s)", async (before) => {
+    const v = await signedIn();
+    const { reserve } = await prepared(v);
+    switched(v, "501", before);
+    expect(await message(v.account().send(reserve))).toBe("Another card was chosen on the library's site meanwhile. Nothing was sent; ask again.");
+    expect(v.finna.changes).toEqual([]);
+  });
+
+  it.each([
+    ["renew", "502", "renewSelected"],
+    ["reserve", "501", "placeHold"],
+    ["cancel", "501", "cancelSelected"],
+    ["move", "501", "updateHolds"],
+  ] as const)("isn't said to be done when the person chose another card as it was sent (%s)", async (kind, to, before) => {
+    const v = await signedIn();
+    // The other card has the same book, with a later date
+    v.finna.cards[1]!.loans.push({ ...v.finna.cards[0]!.loans[0]!, item: "i-7", due: "25.1.2027", fixed: true });
+    const change = (await prepared(v))[kind];
+    switched(v, to, before);
+    const outcome = await v.account().send(change).catch((err: unknown) => err);
+    if (kind === "renew") expect((outcome as Done).results.map((r) => r.ok)).toEqual(["unknown", "unknown", false, false]);
+    else expect(outcome).toMatchObject({ name: "UnknownOutcomeError", message: expect.stringContaining("Another card was chosen") });
+  });
+
   it("never picks between two pickup libraries, or whose card", async () => {
     const v = await signedIn();
     const reserve = (place?: string, card?: string) => v.account().prepareReservation("helmet.300", place, card).catch((e: Error) => e.message);
@@ -724,6 +760,19 @@ describe("a change", () => {
 });
 
 describe("cards", () => {
+  it("that the person changes while a long list is read don't get each other's loans", async () => {
+    const v = await signedIn();
+    v.finna.pageSize = 1;
+    const { send } = v.finna;
+    v.finna.send = async (r) => {
+      if (v.finna.shown === "502" && r.url.includes("page=2")) v.finna.shown = "501";
+      return send(r);
+    };
+    expect(await v.account().loans()).toEqual([
+      { card: "card …34", value: { more: false, loans: [expect.objectContaining({ title: "Metsän hiljaisuus" }), expect.objectContaining({ title: "Leivän aika & muut" })] } },
+      { card: "Aino", problem: "Another card was chosen on the library's site meanwhile. Ask again." },
+    ]);
+  });
   it("are read from the choice above a list when the menu isn't there", async () => {
     const finna = new FakeFinna();
     finna.menu = false;
