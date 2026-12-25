@@ -56,8 +56,9 @@ are written for parents, in English and Finnish: change both.
 - Never log or print titles, names, card numbers, PINs or cookies. The probe
   shows shapes only.
 - Read pages by class names, form fields and addresses, never by words: they
-  come in four languages. The one exception is the message above, which has no
-  mark of its own (`TOO_SOON` in `src/finna/page.ts`).
+  come in four languages. The exceptions are two messages that have no mark of
+  their own, both in `src/finna/page.ts`: the one above (`TOO_SOON`), and that a
+  login couldn't be checked (`COULD_NOT_CHECK`).
 - Only Finna's own sign-in (its form, link or address) means that the login has
   ended. Any other page without Log out leaves it as it is.
 - A page that failed is never an empty list. When the library's system is down,
@@ -137,5 +138,6 @@ reservation form, every change, and every other library. Move a line up only whe
 a probe report shows it, and never write whose account it was or what was on it.
 
 Can't be told from the pages: some of Finna's drivers (Axiell, Quria, Sierra)
-turn some errors into an empty list without a message. A login that fails
-because the library's system is down looks like a wrong PIN.
+turn some errors into an empty list without a message. When such a
+driver fails at the login, it looks like a wrong PIN. Others make Finna say that
+it couldn't check (from the published software, not seen).

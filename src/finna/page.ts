@@ -33,6 +33,13 @@ const TOO_SOON: Record<Language, RegExp> = {
   en: /^This action can only be performed after (\d{1,4}) seconds\.$/,
 };
 
+/** authentication_error_technical in Finna's published language files */
+const COULD_NOT_CHECK = new Set([
+  "Sisäänkirjautuminen epäonnistui. Yritä uudestaan hetken kuluttua.",
+  "Inloggningen misslyckades. Försök igen om en stund.",
+  "We cannot log you in at this time. Please try again later.",
+]);
+
 export class Page {
   readonly doc: Document;
   constructor(
@@ -50,6 +57,11 @@ export class Page {
   /** Finna asks to sign in: its form or its link. A page with neither this nor Log out isn't one of Finna's own, for example one about maintenance. */
   get signedOut(): boolean {
     return !this.signedIn && (this.url.pathname === "/MyResearch/UserLogin" || one('form[name="loginForm"], a[href*="/MyResearch/UserLogin"]', this.doc) !== null);
+  }
+
+  /** Finna's own sentence for a login that the library's system couldn't check, and nothing else */
+  get couldNotCheck(): boolean {
+    return COULD_NOT_CHECK.has(this.messages("danger"));
   }
 
   /** Messages about what was just done, by kind */

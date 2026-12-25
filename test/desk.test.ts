@@ -44,6 +44,30 @@ describe("signing in", () => {
     expect(t.finna.requests).toHaveLength(0);
   });
 
+  it("never sends a PIN again by itself when the library's system couldn't check it", async () => {
+    t.finna.cannotCheck = true;
+    const logins: string[] = [];
+    const { send } = t.finna;
+    t.finna.send = (r) => {
+      if (r.method === "POST") logins.push(r.url);
+      return send(r);
+    };
+    await t.vault.putSignIn("tx", { kind: "signin", browser: "", stage: "card", library: "helmet" });
+    const form = () => t.vault.signIn("tx", 0, "fi", CARD, "helmet");
+    expect(await form()).toMatchObject({ ok: false, problem: "offline" });
+    expect(await t.vault.getSignIn("tx")).toMatchObject({ failed: "offline", tries: 1 });
+    // Neither the same form sent again nor a question is another try, also once the system works
+    t.finna.cannotCheck = false;
+    expect(await form()).toMatchObject({ ok: false, problem: "gone" });
+    expect(await loans()).toMatchObject({ ok: false, problem: "signed-out" });
+    expect(logins).toHaveLength(1);
+    // Each one that the person sends counts, whatever the answer
+    t.finna.cannotCheck = true;
+    for (let i = 2; i <= 5; i++) expect(await t.signIn()).toMatchObject({ problem: "offline" });
+    expect(await t.signIn()).toMatchObject({ problem: "too-many-logins" });
+    expect(logins).toHaveLength(5);
+  });
+
   it("sends a form that's clicked twice once", async () => {
     await t.vault.putSignIn("tx", { kind: "signin", browser: "", stage: "card", library: "helmet" });
     const wrong = { ...CARD, pin: "0000" };
