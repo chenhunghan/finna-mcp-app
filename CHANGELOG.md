@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.4.1...finna-mcp-app-v0.4.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* a refusal counts as soon as it begins, also when the rest is lost ([#21](https://github.com/chenhunghan/finna-mcp-app/issues/21)) ([8d60729](https://github.com/chenhunghan/finna-mcp-app/commit/8d60729215c9f2455df525c554322b26f984a482))
+
 ## [0.4.1](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.4.0...finna-mcp-app-v0.4.1) (2026-12-25)
 
 
