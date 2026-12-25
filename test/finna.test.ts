@@ -728,11 +728,18 @@ describe("a change", () => {
     };
   };
 
-  it.each(["AjaxTab", "GET https://helmet.finna.fi/Record/helmet.300/Hold?"])("isn't sent when the person chose another card meanwhile (before %s)", async (before) => {
+  it.each([
+    ["reserve", "AjaxTab"],
+    ["reserve", "GET https://helmet.finna.fi/Record/helmet.300/Hold?"],
+    ["move", "GET https://helmet.finna.fi/Holds/Edit?"],
+  ] as const)("isn't sent when the person chose another card meanwhile (%s, before %s)", async (kind, before) => {
     const v = await signedIn();
-    const { reserve } = await prepared(v);
+    const card = (id: string) => v.finna.cards.find((c) => c.id === id)!;
+    // The other card's reservation has the same number, so its form opens too
+    card("501").holds.unshift({ ...card("502").holds[0]! });
+    const change = (await prepared(v))[kind];
     switched(v, "501", before);
-    expect(await message(v.account().send(reserve))).toBe("Another card was chosen on the library's site meanwhile. Nothing was sent; ask again.");
+    expect(await message(v.account().send(change))).toBe("Another card was chosen on the library's site meanwhile. Nothing was sent; ask again.");
     expect(v.finna.changes).toEqual([]);
   });
 

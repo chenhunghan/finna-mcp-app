@@ -146,7 +146,7 @@ export class Account {
   async prepareMove(id: string, pickup: string): Promise<Change> {
     return this.restoring(async () => {
       const { hold, card } = await this.findHold(id);
-      const { select } = await this.editForm(hold);
+      const { select } = await this.editForm(hold, card);
       return { kind: "move", card, hold: shortHold(hold), pickup: placeFor(select, pickup) };
     });
   }
@@ -242,7 +242,7 @@ export class Account {
     const { hold } = await this.findHold(change.hold.id, change.card);
     const { title } = change.hold;
     if (hold.title !== title) throw notPossible("This changed since the person was asked. Nothing was sent; ask again.");
-    const { form, select, page } = await this.editForm(hold);
+    const { form, select, page } = await this.editForm(hold, change.card);
     if (!optionsOf(select).some((o) => o.value === change.pickup.value && o.name === change.pickup.name)) {
       throw notPossible(`${change.pickup.name} can't be chosen any more. Nothing was sent; ask again.`);
     }
@@ -390,9 +390,10 @@ export class Account {
     throw notPossible("That reservation isn't there any more. Read the reservations again.");
   }
 
-  private async editForm(hold: Hold): Promise<{ page: Page; form: Element; select: Element }> {
+  private async editForm(hold: Hold, card: Pick<Card, "id">): Promise<{ page: Page; form: Element; select: Element }> {
     if (!hold.edit) throw notPossible("Finna doesn't let this reservation's pickup library be changed. Ask the library.");
     const page = await this.open(hold.edit, HOLDS);
+    if (!shows(page, card)) throw otherCard();
     const form = one('form[name="editHolds"]', page.doc);
     const select = form && one('select[name="gatheredDetails[pickUpLocation]"]', form);
     if (!select && page.error) throw notRead(`The library's site says: “${page.error}”`);
@@ -417,7 +418,7 @@ export class Account {
     }
     const formPage = await this.open(link, path);
     // The form has no card of its own: Finna reserves for the one that's chosen when it's sent
-    if (!shows(formPage, on)) throw notPossible("Another card was chosen on the library's site meanwhile. Nothing was sent; ask again.");
+    if (!shows(formPage, on)) throw otherCard();
     const form = one('form[name="placeHold"]', formPage.doc);
     if (!form) {
       const why = formPage.messages("danger") || formPage.blocks;
@@ -436,6 +437,8 @@ function shows(page: Page, { id }: Pick<Card, "id">): boolean {
   const shown = cardsOf(page).find((c) => c.shown);
   return !id || !shown?.id || shown.id === id;
 }
+
+const otherCard = () => notPossible("Another card was chosen on the library's site meanwhile. Nothing was sent; ask again.");
 
 const shortHold = ({ id, title, state, pickup }: Hold) => ({ id, title, state, ...(pickup && { pickup }) });
 
