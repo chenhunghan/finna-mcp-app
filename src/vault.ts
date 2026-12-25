@@ -399,11 +399,15 @@ export class Vault {
     });
   }
 
-  /** The library to sign in to, once for each form that was shown; null for a form that was sent already. */
-  beginTry(id: string, tries: number): Promise<string | null> {
+  /**
+   * The library to sign in to, once for each form that was shown; null for a form
+   * that was sent already, or was for another library (`typedFor`) than the one chosen by now.
+   */
+  beginTry(id: string, tries: number, typedFor?: string): Promise<string | null> {
     return this.serial(async () => {
       const tx = await this.getExpiring<SignInTransaction>(`tx:${id}`);
       if (tx?.stage !== "card" || !tx.library || (tx.tries ?? 0) !== tries) return null;
+      if (typedFor !== undefined && typedFor !== tx.library) return null;
       await this.putExpiring(`tx:${id}`, { ...tx, tries: tries + 1 }, LIMITS.signInMs);
       return tx.library;
     });

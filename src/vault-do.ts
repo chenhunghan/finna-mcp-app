@@ -45,8 +45,9 @@ export class FinnaVault extends DurableObject<Env> {
   confirm(code: string) {
     return this.desk.confirm(code);
   }
-  signIn(tx: string, tries: number, language: Language, card: { number: string; pin: string }) {
-    return this.desk.signIn(tx, tries, language, card);
+  /** `typedFor` is missing while an update is under way, from pages of the version before */
+  signIn(tx: string, tries: number, language: Language, card: { number: string; pin: string }, typedFor?: string) {
+    return this.desk.signIn(tx, tries, language, card, typedFor);
   }
   shelves(library: string | undefined, record: string, language: Language) {
     return this.desk.shelves(library, record, language);

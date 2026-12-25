@@ -151,7 +151,7 @@ async function signInStep(v: View, request: Request, form: FormData, id: string,
   const [library, tries] = String(form.get("at") ?? "").split(" ");
   if (library !== tx.library || Number(tries) !== (tx.tries ?? 0)) return render(v, id, tx, failure(w, tx.failed), { number });
   if (!number || !pin) return render(v, id, tx, { text: w.typeBoth, wrong: true }, { number });
-  const answer = await vault.signIn(id, tx.tries ?? 0, libraryLanguage(request), { number, pin });
+  const answer = await vault.signIn(id, tx.tries ?? 0, libraryLanguage(request), { number, pin }, library);
   if (answer.ok) return finish(v, id, tx, true);
   // Finished or deleted meanwhile
   const current = answer.problem === "signed-out" ? null : await vault.getSignIn(id);

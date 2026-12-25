@@ -112,11 +112,12 @@ export class Desk {
 
   /**
    * One sign-in at the library, counted before it's made and never tried
-   * again. The card number and PIN go no further than this call.
+   * again. The card number and PIN go no further than this call, and only to
+   * the library they were typed for.
    */
-  signIn(tx: string, tries: number, language: Language, card: { number: string; pin: string }): Promise<Answer<{ permanent: boolean }>> {
+  signIn(tx: string, tries: number, language: Language, card: { number: string; pin: string }, typedFor?: string): Promise<Answer<{ permanent: boolean }>> {
     return this.oneByOne(async () => {
-      const library = await this.o.vault.beginTry(tx, tries);
+      const library = await this.o.vault.beginTry(tx, tries, typedFor);
       if (!library) return { ok: false, problem: "gone", message: "This form was sent already." };
       const answer = await this.signInAt(library, tx, language, card);
       if (!answer.ok && answer.problem !== "too-many-logins") await this.o.vault.failTry(tx, FAILURES[answer.problem] ?? "unexpected");
