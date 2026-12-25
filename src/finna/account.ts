@@ -63,6 +63,8 @@ export class Account {
   private now: Card | undefined;
   /** Cards whose saved PIN the library refused during this visit. Asking again could lock the card. */
   readonly refused: { id: string; shown: boolean }[] = [];
+  /** Why the rest of a change wasn't sent, when some of it was */
+  stopped: FinnaError | undefined;
 
   constructor(
     private site: Site,
@@ -107,7 +109,7 @@ export class Account {
     const found: Extract<Change, { kind: "renew" }>["loans"] = [];
     const wanted = "ids" in which ? (c: Card) => which.ids.some((id) => onCard(id, c.id)) : which.card;
     const cards = await this.eachCard(LOANS, wanted, async (page, on) => {
-      const { pages, problem } = await this.loansFrom(page, on);
+      const { pages, more, problem = more && "all" in which ? `Only the first ${MAX_PAGES} pages are read here. The rest can be renewed on the library's own site.` : undefined } = await this.loansFrom(page, on);
       return { value: pages.flatMap((p) => p.loans), ...(problem && { problem }) };
     });
     for (const { card, value = [] } of cards) {
@@ -144,7 +146,7 @@ export class Account {
   async prepareMove(id: string, pickup: string): Promise<Change> {
     return this.restoring(async () => {
       const { hold, card } = await this.findHold(id);
-      const { select } = await this.editForm(hold);
+      const { select } = await this.editForm(hold, card);
       return { kind: "move", card, hold: shortHold(hold), pickup: placeFor(select, pickup) };
     });
   }
@@ -169,7 +171,8 @@ export class Account {
     const left = new Map(change.loans.map((l) => [l.id, l]));
     /** After a change whose result wasn't seen, nothing more is sent */
     let halted = false;
-    const cards = await this.eachCard(LOANS, (c) => change.loans.some((l) => onCard(l.id, c.id)), async (first, card) => {
+    const cards = new Map<string, OnCard<unknown>>();
+    await this.eachCard(LOANS, (c) => change.loans.some((l) => onCard(l.id, c.id)), async (first, card) => {
       const { pages, problem } = await this.loansFrom(first, card);
       for (const { page, loans } of pages) {
         const mine = loans.filter((l) => l.id && left.get(l.id)?.title === l.title);
@@ -178,7 +181,7 @@ export class Account {
         const form = one('form[name="renewals"]', page.doc);
         const token = attr(form && one('input[name="csrf"]', form), "value");
         const fields: Fields = [...(token ? ([["csrf", token]] as Fields) : []), ["renewSelected", "1"], ...mine.map((l): [string, string] => ["renewSelectedIDS[]", l.renewValue!])];
-        const answer = await this.change(page.url.pathname + page.url.search, fields, `renewing ${mine.length} loans`).catch((err: unknown) => {
+        const answer = await this.change(page.url.pathname + page.url.search, fields, `renewing ${mine.length} loans`, card).catch((err: unknown) => {
           if (!(err instanceof UnknownOutcomeError)) throw err;
           return null;
         });
@@ -187,10 +190,20 @@ export class Account {
         results.push(...outcomes);
       }
       return problem ? { problem } : {};
-    }, () => halted);
+    }, () => halted, cards).catch((err: unknown) => {
+      // What the library has answered is told, whatever keeps the rest from being sent
+      if (!results.length) throw err;
+      this.stopped = err instanceof FinnaError ? err : new FinnaError("offline", "The library's site couldn't be reached.");
+    });
     for (const l of left.values()) {
-      const problem = cards.find((c) => c.card === l.card)?.problem;
-      const why = halted ? "Not sent, because the answer to an earlier one wasn't seen." : problem ? `Not sent, because the loans couldn't be read. ${problem}` : "Not sent: it isn't among the loans that can be renewed any more.";
+      const read = [...cards.values()].find((c) => c.card === l.card);
+      const why = halted
+        ? "Not sent, because the answer to an earlier one wasn't seen."
+        : read?.problem
+          ? `Not sent, because the loans couldn't be read. ${read.problem}`
+          : this.stopped && !read
+            ? `Not sent. ${this.stopped.message}`
+            : "Not sent: it isn't among the loans that can be renewed any more.";
       results.push({ title: l.title, card: l.card, ok: false, due: l.due, why });
     }
     return { results };
@@ -206,7 +219,7 @@ export class Account {
       }
       fields = set(fields, attr(select, "name")!, change.pickup.value);
     }
-    const answer = await this.change(page.url.pathname + page.url.search, set(fields, "placeHold", "1"), "the reservation");
+    const answer = await this.change(page.url.pathname + page.url.search, set(fields, "placeHold", "1"), "the reservation", change.card);
     const good = answer.messages("success");
     if (good) return { results: [{ title, ok: true, said: answer.messages("warning") }] };
     const bad = answer.messages("danger") || answer.blocks;
@@ -218,7 +231,7 @@ export class Account {
     const { hold } = await this.findHold(change.hold.id, change.card);
     const { title } = change.hold;
     if (hold.title !== title || !hold.cancelValue) throw notPossible("This changed since the person was asked. Nothing was sent; ask again.");
-    const answer = await this.change(HOLDS, [["cancelSelected", "1"], ["confirm", "1"], ["selectedIDS[]", hold.cancelValue]], "cancelling the reservation");
+    const answer = await this.change(HOLDS, [["cancelSelected", "1"], ["confirm", "1"], ["selectedIDS[]", hold.cancelValue]], "cancelling the reservation", change.card);
     const still = stillThere(change, answer);
     if (answer.messages("success") && !still) return { results: [{ title, ok: true }] };
     if (answer.error && still) return { results: [{ title, ok: false, said: answer.error }] };
@@ -229,14 +242,14 @@ export class Account {
     const { hold } = await this.findHold(change.hold.id, change.card);
     const { title } = change.hold;
     if (hold.title !== title) throw notPossible("This changed since the person was asked. Nothing was sent; ask again.");
-    const { form, select, page } = await this.editForm(hold);
+    const { form, select, page } = await this.editForm(hold, change.card);
     if (!optionsOf(select).some((o) => o.value === change.pickup.value && o.name === change.pickup.name)) {
       throw notPossible(`${change.pickup.name} can't be chosen any more. Nothing was sent; ask again.`);
     }
     const action = page.link(attr(form, "action") || page.url.href);
     if (!action) throw new FinnaError("unexpected", "The form leads to another site.");
     const fields = set(set(fieldsOf(form), attr(select, "name")!, change.pickup.value), "updateHolds", "1");
-    const answer = await this.change(action, fields, "changing the pickup library");
+    const answer = await this.change(action, fields, "changing the pickup library", change.card);
     // Also when the list that follows couldn't be read: Finna says how the change went before it reads that
     if (answer.messages("success")) return { results: [{ title, ok: true }] };
     if (answer.error && stillThere(change, answer)) return { results: [{ title, ok: false, said: answer.error }] };
@@ -244,7 +257,7 @@ export class Account {
   }
 
   /** Sends one change. Whatever goes wrong from here on, it may have reached the library. */
-  private async change(path: string, post: Fields, what: string): Promise<Page> {
+  private async change(path: string, post: Fields, what: string, card: Pick<Card, "id">): Promise<Page> {
     let page: Page;
     try {
       page = await this.site.open(path, { post, sends: "change", from: path });
@@ -254,40 +267,53 @@ export class Account {
       throw unknown;
     }
     if (!page.signedIn) throw new UnknownOutcomeError(`Finna ended the sign-in while ${what} was sent.`);
+    this.noteRefusal(page, card);
+    if (!shows(page, card)) throw new UnknownOutcomeError(`Another card was chosen on the library's site while ${what} was sent, so it may have been made for that one.`);
     return page;
   }
 
   // ── Pages ─────────────────────────────────────────
 
-  private async open(path: string, from?: string): Promise<Page> {
+  private async open(path: string, from?: string, card = this.now): Promise<Page> {
     const page = await this.site.open(path, from ? { from } : {});
     if (!page.signedIn) throw new FinnaError("signed-out", "Finna needs a new sign-in.");
-    // The library's own answer to the PIN that Finna has saved for this card
-    if (one('input[name="cat_username"]', page.doc)) throw cardRefused();
+    if (this.noteRefusal(page, card)) throw !card || shows(page, card) ? cardRefused() : new FinnaError("unexpected", "Another card was chosen on the library's site meanwhile. Ask again.");
     return page;
   }
 
+  /** True when the page asks for the card's PIN: the library refused the one that Finna has saved. It can come on any page. */
+  private noteRefusal(page: Page, card: Pick<Card, "id"> | undefined = this.now): boolean {
+    if (!one('input[name="cat_username"]', page.doc)) return false;
+    // The person can have chosen another card meanwhile: the PIN is that one's, and it stays the one that Finna shows
+    const other = card && !shows(page, card) ? cardsOf(page).find((c) => c.shown) : undefined;
+    this.refused.push({ id: (other ?? card)?.id ?? "", shown: other !== undefined || card?.id === this.before?.id });
+    return true;
+  }
+
   /** A card's loans, page by page, and why they may not be all */
-  private async loansFrom(first: Page, { id }: Card): Promise<{ pages: { page: Page; loans: Loan[] }[]; more: boolean; problem?: string }> {
-    const pages = [{ page: first, loans: loansOn(first, id) }];
+  private async loansFrom(first: Page, card: Card): Promise<{ pages: { page: Page; loans: Loan[] }[]; more: boolean; problem?: string }> {
+    const pages = [{ page: first, loans: loansOn(first, card.id) }];
     let next = nextPage(first);
     while (next && pages.length < MAX_PAGES) {
       const page = await this.open(next);
-      pages.push({ page, loans: loansOn(page, id) });
+      if (!shows(page, card)) throw new FinnaError("unexpected", "Another card was chosen on the library's site meanwhile. Ask again.");
+      pages.push({ page, loans: loansOn(page, card.id) });
       next = nextPage(page);
     }
     const problem = [...new Set(pages.flatMap((p) => troubleOn(p.page, "list", p.loans.length) ?? []))].join(" ");
     return { pages, more: next !== undefined, ...(problem && { problem }) };
   }
 
-  /** Opens `path` on one card after another; `which` is a card's name, or says which ones to open. */
-  private async eachCard<T>(path: string, which: string | ((card: Card) => boolean) | undefined, read: (page: Page, card: Card) => Promise<Read<T>>, halted = () => false): Promise<OnCard<T>[]> {
+  /**
+   * Opens `path` on one card after another; `which` is a card's name, or says which
+   * ones to open. `results` has the cards done so far, also when it then fails.
+   */
+  private async eachCard<T>(path: string, which: string | ((card: Card) => boolean) | undefined, read: (page: Page, card: Card) => Promise<Read<T>>, halted = () => false, results = new Map<string, OnCard<T>>()): Promise<OnCard<T>[]> {
     return this.restoring(async () => {
       const { page: first, cards } = await this.arrive(path);
       const wanted = typeof which === "function" ? cards.filter(which) : which === undefined ? cards : [cardNamed(cards, which)];
       // The card that's shown already first: it needs no change
       const order = [...wanted].sort((a, b) => Number(b.id === this.now?.id) - Number(a.id === this.now?.id));
-      const results = new Map<string, OnCard<T>>();
       for (const card of order) {
         if (halted()) break;
         try {
@@ -311,24 +337,24 @@ export class Account {
     if (!cards.length) cards.push({ id: "", label: "card", shown: true });
     this.now ??= cards.find((c) => c.shown);
     this.before ??= this.now;
-    const refused = one('input[name="cat_username"]', page.doc) !== null;
-    if (!refused) return { page, cards };
-    this.refused.push({ id: this.now?.id ?? "", shown: true });
+    if (!this.noteRefusal(page)) return { page, cards };
     this.now = undefined;
     return { cards };
   }
 
+  /** Its PIN was refused, in this visit or not long before: opening it would be another try */
+  private isClosed({ id }: Pick<Card, "id">): boolean {
+    return this.skip.has(id) || this.refused.some((r) => r.id === id);
+  }
+
   /** Changes to a card and opens `path`. Never goes on with another card's page. */
   private async show(card: Card, path: string): Promise<Page> {
-    if (this.skip.has(card.id) || this.refused.some((r) => r.id === card.id)) throw cardRefused();
+    if (this.isClosed(card)) throw cardRefused();
     if (!card.id) return this.open(path);
     this.now = undefined;
-    let page = await this.open(`/LibraryCards/selectCard?cardID=${encodeURIComponent(card.id)}`, path).catch((err: unknown) => {
-      if (err instanceof FinnaError && err.problem === "card-refused") this.refused.push({ id: card.id, shown: false });
-      throw err;
-    });
+    let page = await this.open(`/LibraryCards/selectCard?cardID=${encodeURIComponent(card.id)}`, path, card);
     // Finna goes back to the page it was asked from, but doesn't have to
-    if (page.url.pathname !== new URL(path, page.url).pathname) page = await this.open(path);
+    if (page.url.pathname !== new URL(path, page.url).pathname) page = await this.open(path, undefined, card);
     if (cardsOf(page).find((c) => c.shown)?.id !== card.id) throw new FinnaError("unexpected", "Finna didn't change to the card that was asked for.");
     this.now = card;
     return page;
@@ -350,10 +376,13 @@ export class Account {
 
   private async restore(): Promise<void> {
     const { before, now } = this;
-    if (!before?.id || before.id === now?.id) return;
+    // One whose PIN was refused stays unopened: that would be another try
+    if (!before?.id || before.id === now?.id || this.isClosed(before)) return;
     this.now = before;
     // It's only a courtesy: what was asked for is already done
-    await this.site.open(`/LibraryCards/selectCard?cardID=${encodeURIComponent(before.id)}`, { from: LOANS, stay: true }).catch(() => undefined);
+    const back = await this.site.open(`/LibraryCards/selectCard?cardID=${encodeURIComponent(before.id)}`, { from: LOANS, stay: true }).catch(() => undefined);
+    // A refused card that the person chose meanwhile isn't the one that's shown any more
+    if (back) for (const card of this.refused) card.shown = false;
   }
 
   // ── Reservations ──────────────────────────────────
@@ -372,9 +401,10 @@ export class Account {
     throw notPossible("That reservation isn't there any more. Read the reservations again.");
   }
 
-  private async editForm(hold: Hold): Promise<{ page: Page; form: Element; select: Element }> {
+  private async editForm(hold: Hold, card: Pick<Card, "id">): Promise<{ page: Page; form: Element; select: Element }> {
     if (!hold.edit) throw notPossible("Finna doesn't let this reservation's pickup library be changed. Ask the library.");
     const page = await this.open(hold.edit, HOLDS);
+    if (!shows(page, card)) throw otherCard();
     const form = one('form[name="editHolds"]', page.doc);
     const select = form && one('select[name="gatheredDetails[pickUpLocation]"]', form);
     if (!select && page.error) throw notRead(`The library's site says: “${page.error}”`);
@@ -388,6 +418,7 @@ export class Account {
     const on = card === undefined ? cards.find((c) => c.shown)! : typeof card === "string" ? cardNamed(cards, card) : cards.find((c) => c.id === card.id);
     if (!on) throw notPossible("That card isn't on the account any more.");
     if (card === undefined && cards.length > 1) throw notPossible(`Ask whose card to use: ${cards.map((c) => c.label).join(", ")}.`);
+    if (this.isClosed(on)) throw cardRefused();
     const page = on.id === this.now?.id && first ? first : await this.show(on, path);
     const title = textOf(one(".record-title", page.doc));
     // Most sites load this part of the page on its own
@@ -398,6 +429,8 @@ export class Account {
       throw notPossible(why ? `Finna says: ${withoutNumbers(why)}` : `This one can't be reserved here as a whole, for example because each volume or issue is reserved on its own. See ${this.site.origin}${path}`);
     }
     const formPage = await this.open(link, path);
+    // The form has no card of its own: Finna reserves for the one that's chosen when it's sent
+    if (!shows(formPage, on)) throw otherCard();
     const form = one('form[name="placeHold"]', formPage.doc);
     if (!form) {
       const why = formPage.messages("danger") || formPage.blocks;
@@ -410,6 +443,14 @@ export class Account {
     return { page: formPage, title, card: { id: on.id, label: on.label }, form, select: one('select[name="gatheredDetails[pickUpLocation]"]', form) };
   }
 }
+
+/** False when the page is another card's: the person can change the card in their own browser at any time. Not every page says whose it is. */
+function shows(page: Page, { id }: Pick<Card, "id">): boolean {
+  const shown = cardsOf(page).find((c) => c.shown);
+  return !id || !shown?.id || shown.id === id;
+}
+
+const otherCard = () => notPossible("Another card was chosen on the library's site meanwhile. Nothing was sent; ask again.");
 
 const shortHold = ({ id, title, state, pickup }: Hold) => ({ id, title, state, ...(pickup && { pickup }) });
 

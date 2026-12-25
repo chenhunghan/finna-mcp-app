@@ -58,6 +58,8 @@ export interface SiteOptions {
   /** Called with new cookies before anything else happens: a used permanent login is only good once */
   keep?: (cookies: Cookies) => Promise<void>;
   wait?: (ms: number) => Promise<void>;
+  /** When the last answer came, shared by visits that follow each other: the pause is between them too */
+  last?: { at: number };
 }
 
 /** Only made for something the person just asked: nothing here opens a page by itself, ahead of time or to stay signed in. */
@@ -160,7 +162,7 @@ export class Site {
   private async exchange(url: URL, post: Fields | undefined, from: string | undefined): Promise<Reply> {
     if (this.refusal) throw this.refusal;
     if (++this.requests > MAX_REQUESTS) throw new FinnaError("unexpected", "That took too many requests. Ask for less at a time.");
-    if (this.requests > 1) await this.wait(PAUSE_MS);
+    if (this.requests > 1 || Date.now() - (this.o.last?.at ?? -Infinity) < PAUSE_MS) await this.wait(PAUSE_MS);
     this.onlyTooSoon = false;
     const cookie = Object.entries(this.cookies)
       .map(([k, v]) => `${k}=${v}`)
@@ -177,9 +179,13 @@ export class Site {
       },
       ...(post && { body: new URLSearchParams(post).toString() }),
     });
-    const reply = await sent.catch(() => {
-      throw new FinnaError("offline", `${hostOf(this.library)} doesn't answer.`);
-    });
+    const reply = await sent
+      .catch(() => {
+        throw new FinnaError("offline", `${hostOf(this.library)} doesn't answer.`);
+      })
+      .finally(() => {
+        if (this.o.last) this.o.last.at = Date.now();
+      });
     await this.take(reply.setCookies);
     if (reply.headers.get("cf-mitigated")) throw this.stopped("asks for a browser");
     if (reply.status === 429) throw this.stopped("says there were too many requests");

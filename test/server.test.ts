@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fees } from "../src/say.js";
+import { FinnaVault } from "../src/vault-do.js";
 import type { FakeLoan } from "./emulator/family.js";
 import { ORIGIN, TestServer } from "./support/server.js";
 import { CARD } from "./support/visit.js";
@@ -214,6 +215,34 @@ describe("the tools", () => {
       UNKNOWN | Lohikäärmeen koulu (Aino) | due 2026-12-29 Tue
       UNKNOWN | Dinosaurukset (Aino) | due 2027-01-05 Tue
       UNKNOWN: the library's answer wasn't seen. Don't send it again. Look with library_loans first."
+    `);
+  });
+
+  it("say so too when this server is interrupted during a change", async () => {
+    const { confirm } = FinnaVault.prototype;
+    const broken = vi.spyOn(FinnaVault.prototype, "confirm").mockImplementationOnce(async function (this: FinnaVault, code) {
+      await confirm.call(this, code);
+      throw new Error("Durable Object reset because its code was updated.");
+    });
+    const reserve = await app.say("library_reserve", { record: "helmet.300", pickup: "Kallio", card: "Aino" });
+    expect(await app.say("library_confirm", { code: codeIn(reserve) })).toMatchInlineSnapshot(`"UNKNOWN whether this change went through. This server was interrupted meanwhile. Don't send it again. Look with library_loans (a renewal) or library_reservations (anything else), or on the library's own site, and tell the user what you find."`);
+    expect(t.finna.changes).toHaveLength(1);
+    broken.mockRestore();
+  });
+
+  it("say what was renewed when the next card can't be opened", async () => {
+    const renew = await app.say("library_renew");
+    const { send } = t.finna;
+    t.finna.send = async (r) => {
+      if (r.url.includes("cardID=502")) t.finna.refuses = { status: 503 };
+      return send(r);
+    };
+    expect(await app.say("library_confirm", { code: codeIn(renew) })).toMatchInlineSnapshot(`
+      "Renewed 2 of 4.
+      OK | Metsän hiljaisuus (card …34) | now due 2027-01-25 Mon
+      OK | Leivän aika & muut (card …34) | now due 2027-01-25 Mon
+      NOT DONE | Lohikäärmeen koulu (Aino) | due 2026-12-29 Tue | Not sent. helmet.finna.fi doesn't work right now (503).
+      NOT DONE | Dinosaurukset (Aino) | due 2027-01-05 Tue | Not sent. helmet.finna.fi doesn't work right now (503)."
     `);
   });
 

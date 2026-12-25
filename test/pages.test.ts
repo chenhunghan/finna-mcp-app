@@ -342,6 +342,71 @@ describe("the sign-in pages", () => {
     expect(s.t.finna.requests).toHaveLength(0);
   });
 
+  it("don't send a card to a library that was chosen while the login waited its turn", async () => {
+    const s = setUp("en");
+    const { t, w } = s;
+    await t.signIn();
+    const v = s.browser();
+    await v.open("/settings");
+    await v.send({ pin: PIN });
+    await v.open("/settings?show=login");
+    await v.send({ action: "login" });
+    expect(v.html).toContain("Helmet");
+    const { send } = t.finna;
+    const sent: { host: string; card: boolean }[] = [];
+    let login: Promise<unknown> | undefined;
+    t.finna.send = async (r) => {
+      sent.push({ host: new URL(r.url).host, card: r.body?.includes(CARD.pin) ?? false });
+      if (!login) {
+        // An assistant's question is under way, so the login waits. The person goes back and chooses another library.
+        const again = Object.assign(s.browser(), v);
+        login = v.send({ username: CARD.number, password: CARD.pin });
+        await new Promise((done) => setTimeout(done, 20));
+        await again.send({ other: "yes" });
+        await again.send({ library: "vaski" });
+      }
+      return send(r);
+    };
+    expect(await t.vault.read({ ask: "loans" })).toMatchObject({ ok: true });
+    await login;
+    expect(sent.filter((r) => r.card || r.host !== "helmet.finna.fi")).toEqual([]);
+    expect(v.heading).toBe(w.logInTo);
+    expect(v.html).toContain("Vaski");
+    // And it can be used from there
+    t.finna.send = send;
+    await v.send({ other: "yes" });
+    await v.send({ library: "helmet" });
+    await v.send({ username: CARD.number, password: CARD.pin });
+    expect(v.heading).toBe(w.loggedIn);
+  });
+
+  it("ask for the PIN once somebody has logged in, also from a link that was opened before", async () => {
+    const s = setUp("en");
+    const { w, t, env } = s;
+    const at = async (library?: string) => {
+      const v = await s.browser().open(await linkFor(env));
+      return library ? v.send({ library }) : v;
+    };
+    const [owner, early, late, same] = [await at("helmet"), await at(), await at("helmet"), await at("helmet")];
+    const other = { username: "20015550005678", password: "8765" };
+    // Sent before the owner's login is done, and answered after it
+    await Promise.all([owner.send({ username: CARD.number, password: CARD.pin }), same.send(other)]);
+    expect(owner.heading).toBe(w.loggedIn);
+    expect(same.heading).toBe(w.finished);
+    const mine = [...t.finna.permanent.keys()];
+    expect(mine).toHaveLength(1);
+    await early.send({ library: "helmet" });
+    await late.send(other);
+    for (const v of [early, late]) expect(v.heading).toBe(w.enterPin);
+    expect([...t.finna.permanent.keys()]).toEqual(mine);
+    // With the PIN it goes on where it was
+    await late.send({ pin: PIN });
+    expect(late.heading).toBe(w.logInTo);
+    await late.send(other);
+    expect(late.heading).toBe(w.loggedIn);
+    expect([...t.finna.permanent.keys()]).toEqual([expect.not.stringMatching(`^${mine[0]}$`)]);
+  });
+
   it("keep other sites and other browsers out of Settings", async () => {
     const s = setUp("en");
     const v = s.browser();

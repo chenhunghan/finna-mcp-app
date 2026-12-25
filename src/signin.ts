@@ -117,6 +117,8 @@ async function signInStep(v: View, request: Request, form: FormData, id: string,
   // Another tab or an earlier click used the link
   if (tx.linkNonce && !(await vault.peekLinkNonce(tx.linkNonce))) return linkUsedPage(v);
   const loaded: SignInStep = { stage: tx.stage, ...(tx.library !== undefined && { library: tx.library }) };
+  // Somebody has logged in since the link was opened: from now on it needs the PIN
+  if (tx.linkNonce && !tx.pinGiven && tx.stage !== "pin" && (await vault.loginInfo())) return showStep(v, id, { ...tx, stage: "pin" }, loaded);
   if (form.has("other") && tx.stage === "card") {
     const { library: _, failed: __, ...rest } = tx;
     return showStep(v, id, { ...rest, stage: "library" }, loaded);
@@ -133,7 +135,7 @@ async function signInStep(v: View, request: Request, form: FormData, id: string,
     const info = await vault.loginInfo();
     if (tx.kind === "authorize" && info && !info.ended) return finish(v, id, tx);
     const library = tx.library ?? info?.library;
-    return showStep(v, id, { ...tx, stage: library ? "card" : "library", ...(library && { library }) }, loaded);
+    return showStep(v, id, { ...tx, pinGiven: true, stage: library ? "card" : "library", ...(library && { library }) }, loaded);
   }
 
   if (tx.stage === "library") {
@@ -147,9 +149,9 @@ async function signInStep(v: View, request: Request, form: FormData, id: string,
   const pin = String(form.get("password") ?? "");
   // A card number is only for the library it was typed for, and each form is good for one sign-in
   const [library, tries] = String(form.get("at") ?? "").split(" ");
-  if (library !== tx.library || Number(tries) !== (tx.tries ?? 0)) return render(v, id, tx, failure(w, tx.failed), { number });
+  if (!library || library !== tx.library || Number(tries) !== (tx.tries ?? 0)) return render(v, id, tx, failure(w, tx.failed), { number });
   if (!number || !pin) return render(v, id, tx, { text: w.typeBoth, wrong: true }, { number });
-  const answer = await vault.signIn(id, tx.tries ?? 0, libraryLanguage(request), { number, pin });
+  const answer = await vault.signIn(id, tx.tries ?? 0, libraryLanguage(request), { number, pin }, library);
   if (answer.ok) return finish(v, id, tx, true);
   // Finished or deleted meanwhile
   const current = answer.problem === "signed-out" ? null : await vault.getSignIn(id);

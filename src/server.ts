@@ -9,6 +9,7 @@ import { Sealer } from "./crypto.js";
 import type { Answer, Wish } from "./desk.js";
 import { encryptionKey, vaultOf, type Env } from "./env.js";
 import { fetchOnce } from "./fetch-once.js";
+import type { Change, Done } from "./finna/account.js";
 import * as say from "./say.js";
 import { createSignInLink } from "./signin-link.js";
 
@@ -180,7 +181,12 @@ export function createServer(env: Env, origin: string, { updates, now = Date.now
       inputSchema: z.object({ code: z.string().regex(/^[a-z0-9]{6,12}$/, "the code from the first step") }),
       annotations: { title: "Make the change", readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
-    async ({ code }) => tell(vault.confirm(code), ({ change, done }) => say.done(change, done)),
+    async ({ code }) =>
+      tell(
+        // When the call itself breaks off, such as at an update, nobody knows how far it came
+        vault.confirm(code).catch((): Answer<{ change: Change; done: Done }> => ({ ok: false, problem: "unknown-outcome", message: "This server was interrupted meanwhile." })),
+        ({ change, done }) => say.done(change, done),
+      ),
   );
 
   server.registerTool(

@@ -53,6 +53,24 @@ describe("this server's PIN", () => {
   });
 });
 
+describe("the encryption key", () => {
+  it("is asked for again after it couldn't be loaded, also by those who asked together", async () => {
+    let loads = 0;
+    const load = async () => {
+      if (++loads === 1) throw new Error("no answer");
+      return "ab".repeat(32);
+    };
+    vault = new Vault(storage, { pin: "1234", encryptionKey: load }, () => now);
+    const both = await Promise.allSettled([vault.checkPin("1234"), vault.putSignIn("t", tx())]);
+    expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+    expect(await vault.checkPin("1234")).toEqual({ ok: true });
+    await vault.putSignIn("t", tx());
+    expect(await vault.getSignIn("t")).toEqual(tx());
+    // Once it's there, it's kept
+    expect(loads).toBe(2);
+  });
+});
+
 describe("sign-ins at the library", () => {
   it("are at most 5 an hour and 10 a day, counted before they're made", async () => {
     const turns = await Promise.all(Array.from({ length: 7 }, () => vault.reserveLogin()));
@@ -65,12 +83,54 @@ describe("sign-ins at the library", () => {
     expect(await vault.reserveLogin()).toEqual({ ok: true });
   });
 
+  it("are at most 5 in any hour and 10 in any day, however they're spread", async () => {
+    const from = now;
+    const made: number[] = [];
+    // One early and the rest late: when the first hour or day is over, there isn't room for a whole new one
+    const minutes = [0, ...Array.from({ length: 5 }, () => 59), ...Array.from({ length: 5 }, () => 60), 118, 119, 120, 180, 1439, 1440, 1441, 1500, 1501];
+    for (const minute of minutes) {
+      now = from + minute * MINUTE;
+      const turn = await vault.reserveLogin();
+      if (turn.ok) made.push(minute);
+      else {
+        // It says when there's room again
+        now += turn.retryAfterMs - 1;
+        expect(await vault.reserveLogin()).toEqual({ ok: false, retryAfterMs: 1 });
+      }
+    }
+    const most = (window: number) => Math.max(...made.map((t) => made.filter((x) => x >= t && x < t + window).length));
+    expect([most(60), most(24 * 60)]).toEqual([5, 10]);
+  });
+
+  it("that version 0.2.0 counted still count, as late as they can have been", async () => {
+    const old = (count: number, began: number) => {
+      kept.set("rate:login-hour", { count, exp: began + HOUR });
+      kept.set("rate:login-day", { count, exp: began + 24 * HOUR });
+    };
+    // 4 of these 5 were a minute ago, for all we know
+    old(5, now - 59 * MINUTE);
+    expect(await vault.reserveLogin()).toEqual({ ok: false, retryAfterMs: MINUTE });
+    now += MINUTE;
+    // Another limit's turn tidies up, and must leave them
+    await vault.rateLimit("links", 30, HOUR);
+    expect(await vault.reserveLogin()).toEqual({ ok: true });
+    expect(await vault.reserveLogin()).toEqual({ ok: false, retryAfterMs: HOUR });
+    // Also when the first one after the update comes later
+    vault = open();
+    old(5, now - 100 * MINUTE);
+    await vault.rateLimit("links", 30, HOUR);
+    expect((await Promise.all([1, 2].map(() => vault.reserveLogin()))).map((r) => r.ok)).toEqual([true, false]);
+    // And they end
+    now += HOUR;
+    for (let i = 0; i < 4; i++) expect(await vault.reserveLogin()).toEqual({ ok: true });
+  });
+
   it("begin once for each form that was shown", async () => {
     await vault.putSignIn("t", tx());
-    expect(await Promise.all([vault.beginTry("t", 0), vault.beginTry("t", 0)])).toEqual(["helmet", null]);
-    expect(await vault.beginTry("t", 1)).toBe("helmet");
+    expect(await Promise.all([vault.beginTry("t", 0, "helmet"), vault.beginTry("t", 0, "helmet")])).toEqual(["helmet", null]);
+    expect(await vault.beginTry("t", 1, "helmet")).toBe("helmet");
     await vault.putSignIn("t", tx({ stage: "library", library: undefined }));
-    expect(await vault.beginTry("t", 0)).toBeNull();
+    expect(await vault.beginTry("t", 0, "helmet")).toBeNull();
   });
 
   it("are kept sealed, and once", async () => {
@@ -91,6 +151,23 @@ describe("sign-ins at the library", () => {
     expect(await vault.saveLoginFor("a", login())).toBe(true);
     expect(await vault.saveLoginFor("b", login(2))).toBe(false);
     expect(await vault.peekLinkNonce(nonce)).toBe(false);
+  });
+
+  it("from a link need this server's PIN once somebody is signed in", async () => {
+    const link = async (more: Partial<SignInTransaction> = {}) => {
+      await vault.putSignIn("t", tx({ linkNonce: (await vault.issueLinkNonce())!.nonce, ...more }));
+      return "t";
+    };
+    expect(await vault.saveLoginFor(await link(), login(1))).toBe(true);
+    expect(await vault.saveLoginFor(await link(), login(2))).toBe(false);
+    expect((await vault.loginInfo())!.savedAt).toBe(1);
+    expect(await vault.saveLoginFor(await link({ pinGiven: true }), login(3))).toBe(true);
+    // From Settings: that's behind the PIN itself
+    await vault.putSignIn("s", tx());
+    expect(await vault.saveLoginFor("s", login(4))).toBe(true);
+    // One that can't be opened any more counts as none, as on the link's first page
+    kept.set("login", "sealed.otherwise");
+    expect(await vault.saveLoginFor(await link(), login(5))).toBe(true);
   });
 
   it("take new cookies only for the sign-in they belong to", async () => {

@@ -62,8 +62,8 @@ are written for parents, in English and Finnish: change both.
   only when the page says so. Anything else is "couldn't be read", for every
   new page too.
 - A change went through when Finna's success message says so. It was refused
-  when there's an error and the thing is still on the list. Otherwise the
-  outcome is unknown.
+  when there's an error and the thing is still on the list. Otherwise, or when
+  the page shows another card than the change was for, the outcome is unknown.
 - NDL-VuFind2 is GPL-2.0: read it to understand the pages, never copy from it.
 - `src/catalogue/` imports nothing from the rest, so the search could be
   published on its own. `src/finna/` knows neither MCP, Cloudflare nor Node.

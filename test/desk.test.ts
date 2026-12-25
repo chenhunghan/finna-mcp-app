@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeFinna } from "./emulator/finna.js";
 import { CARD } from "./support/visit.js";
 import { TestServer } from "./support/server.js";
 
@@ -6,18 +7,22 @@ let t: TestServer;
 beforeEach(() => {
   t = new TestServer();
 });
+afterEach(() => void vi.useRealTimers());
 const loans = () => t.vault.read({ ask: "loans" });
 
 describe("signing in", () => {
   it("keeps the sign-in, and neither the card number nor the PIN", async () => {
-    expect(await t.signIn()).toEqual({ ok: true, value: { permanent: true } });
+    // Unlike four digits, this is never in a time or a sealed value by chance
+    const card = { ...CARD, pin: "43*21" };
+    t.finna.card("501").pin = card.pin;
+    expect(await t.signIn(card)).toEqual({ ok: true, value: { permanent: true } });
     expect(await t.vault.loginInfo()).toMatchObject({ library: "helmet", ended: false });
     const answer = await loans();
     expect(answer.ok).toBe(true);
     // Nothing kept, sealed or not, was ever asked to hold them
     const all = JSON.stringify([...t.store.kept]);
-    expect(all).not.toContain(CARD.number);
-    expect(all).not.toContain(CARD.pin);
+    expect(all).not.toContain(card.number);
+    expect(all).not.toContain(card.pin);
   });
 
   it("goes to no address outside the list, whatever library is asked for", async () => {
@@ -42,9 +47,18 @@ describe("signing in", () => {
   it("sends a form that's clicked twice once", async () => {
     await t.vault.putSignIn("tx", { kind: "signin", browser: "", stage: "card", library: "helmet" });
     const wrong = { ...CARD, pin: "0000" };
-    const both = await Promise.all([t.vault.signIn("tx", 0, "fi", wrong), t.vault.signIn("tx", 0, "fi", wrong)]);
+    const both = await Promise.all([t.vault.signIn("tx", 0, "fi", wrong, "helmet"), t.vault.signIn("tx", 0, "fi", wrong, "helmet")]);
     expect(both.map((a) => !a.ok && a.problem)).toEqual(["wrong-login", "gone"]);
     expect(t.finna.failedLogins).toBe(1);
+  });
+
+  it("sends no card when the page doesn't say which library it was typed for", async () => {
+    // As a page of the version before, while an update is under way
+    await t.vault.putSignIn("tx", { kind: "signin", browser: "", stage: "card", library: "helmet" });
+    expect(await t.vault.signIn("tx", 0, "fi", CARD, undefined as never)).toMatchObject({ ok: false, problem: "gone" });
+    expect(t.finna.requests).toEqual([]);
+    // The form is still good
+    expect(await t.vault.signIn("tx", 0, "fi", CARD, "helmet")).toMatchObject({ ok: true });
   });
 
   it("again ends the sign-in before at the library too", async () => {
@@ -65,6 +79,26 @@ describe("questions", () => {
     expect(t.finna.atOnce).toBe(1);
     // One permanent login, never used twice: Finna warns the person by email when that happens
     expect(t.finna.warnings).toBe(0);
+  });
+
+  it("asked together leave a second between all requests, also those that sign in and out", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const at: number[] = [];
+    const { send } = t.finna;
+    t.finna.send = async (r) => (at.push(t.finna.clock), send(r));
+    await t.signIn();
+    // The second sign-in also ends the first one at the library
+    await Promise.all([loans(), t.vault.read({ ask: "holds" }), t.vault.shelves("helmet", "helmet.300", "fi"), t.signIn(), t.vault.read({ ask: "fees" }), t.vault.signOut()]);
+    expect(at.length).toBeGreaterThan(15);
+    expect(at.slice(1).filter((time, i) => time - at[i]! < 1)).toEqual([]);
+  });
+
+  it("don't wait when the last one was longer ago", async () => {
+    await t.signIn();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    const from = t.finna.clock;
+    await t.vault.read({ ask: "loans", card: "card …34" });
+    expect([t.finna.requests.length, t.finna.clock - from]).toEqual([1, 0]);
   });
 
   it("go on with the permanent login once the session has ended", async () => {
@@ -296,6 +330,47 @@ describe("a change", () => {
     expect(both[1]).toMatchObject({ problem: "gone" });
     expect([...t.finna.changes].sort()).toEqual(["renew i-1", "renew i-2", "renew i-3", "renew i-4"]);
     expect(await t.vault.confirm("nosuchcode")).toMatchObject({ problem: "gone" });
+  });
+
+  it("that got only as far as the sign-in lasted leaves nothing to try the next question with", async () => {
+    await t.signIn();
+    const { code } = await renewal();
+    const { send } = t.finna;
+    t.finna.send = async (r) => {
+      if (r.url.includes("cardID=502")) {
+        t.finna.endSessions();
+        t.finna.permanent.clear();
+      }
+      return send(r);
+    };
+    expect(await t.vault.confirm(code)).toMatchObject({ ok: true, value: { done: { results: [{ ok: true }, { ok: true }, { ok: false }, { ok: false }] } } });
+    const asked = t.finna.requests.length;
+    expect(await loans()).toMatchObject({ ok: false, problem: "signed-out" });
+    expect(t.finna.requests).toHaveLength(asked);
+  });
+
+  it("isn't sent with a sign-in that began before the yes and ended after it", async () => {
+    t.finna.cards.pop();
+    await t.signIn();
+    const a = await t.vault.prepare({ wish: "reserve", record: "helmet.300", pickup: "Kallio" });
+    if (!a.ok) throw new Error(a.message);
+    // Another account with one card: Finna gives neither card a number of its own
+    const other = new FakeFinna("vaski.finna.fi");
+    other.cards = [other.card("502")];
+    other.shown = "502";
+    let confirmed: ReturnType<typeof t.vault.confirm> | undefined;
+    const { send } = t.finna;
+    t.finna.send = async (r) => {
+      if (new URL(r.url).host !== other.host) return send(r);
+      if (r.body?.includes("processLogin")) {
+        confirmed = t.vault.confirm(a.value.code);
+        await new Promise((done) => setTimeout(done, 20));
+      }
+      return other.send(r);
+    };
+    expect(await t.signIn({ number: "20015550005678", pin: "8765" }, "vaski")).toMatchObject({ ok: true });
+    expect(await confirmed).toMatchObject({ ok: false, problem: "gone" });
+    expect([t.finna.changes, other.changes]).toEqual([[], []]);
   });
 
   it.each(["before", "after"] as const)("whose answer is lost %s it arrived is unknown, and isn't sent again", async (when) => {
