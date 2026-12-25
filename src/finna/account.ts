@@ -340,9 +340,14 @@ export class Account {
     return { cards };
   }
 
+  /** Its PIN was refused, in this visit or not long before: opening it would be another try */
+  private isClosed({ id }: Pick<Card, "id">): boolean {
+    return this.skip.has(id) || this.refused.some((r) => r.id === id);
+  }
+
   /** Changes to a card and opens `path`. Never goes on with another card's page. */
   private async show(card: Card, path: string): Promise<Page> {
-    if (this.skip.has(card.id) || this.refused.some((r) => r.id === card.id)) throw cardRefused();
+    if (this.isClosed(card)) throw cardRefused();
     if (!card.id) return this.open(path);
     this.now = undefined;
     let page = await this.open(`/LibraryCards/selectCard?cardID=${encodeURIComponent(card.id)}`, path, card);
@@ -370,7 +375,7 @@ export class Account {
   private async restore(): Promise<void> {
     const { before, now } = this;
     // One whose PIN was refused stays unopened: that would be another try
-    if (!before?.id || before.id === now?.id || this.refused.some((r) => r.id === before.id)) return;
+    if (!before?.id || before.id === now?.id || this.isClosed(before)) return;
     this.now = before;
     // It's only a courtesy: what was asked for is already done
     await this.site.open(`/LibraryCards/selectCard?cardID=${encodeURIComponent(before.id)}`, { from: LOANS, stay: true }).catch(() => undefined);
@@ -409,6 +414,7 @@ export class Account {
     const on = card === undefined ? cards.find((c) => c.shown)! : typeof card === "string" ? cardNamed(cards, card) : cards.find((c) => c.id === card.id);
     if (!on) throw notPossible("That card isn't on the account any more.");
     if (card === undefined && cards.length > 1) throw notPossible(`Ask whose card to use: ${cards.map((c) => c.label).join(", ")}.`);
+    if (this.isClosed(on)) throw cardRefused();
     const page = on.id === this.now?.id && first ? first : await this.show(on, path);
     const title = textOf(one(".record-title", page.doc));
     // Most sites load this part of the page on its own

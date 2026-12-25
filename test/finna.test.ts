@@ -573,6 +573,14 @@ describe("gently", () => {
     expect(paths(v)).not.toContain("GET /LibraryCards/selectCard?cardID=501");
   });
 
+  it.each(["Aino", "card …34"])("doesn't open a card that was refused earlier and is shown again (reserving for %s)", async (card) => {
+    // The person has chosen it in their own browser; a title's page doesn't need its PIN
+    const v = await signedIn();
+    v.finna.card("501").savedPin = "old";
+    await v.account(new Set(["501"])).prepareReservation("helmet.300", "Kallio", card).catch(() => undefined);
+    expect(v.finna.failedLogins).toBe(0);
+  });
+
   it("follows a long list only so far", async () => {
     const finna = new FakeFinna();
     finna.pageSize = 1;
