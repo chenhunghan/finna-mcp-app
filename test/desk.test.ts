@@ -12,14 +12,17 @@ const loans = () => t.vault.read({ ask: "loans" });
 
 describe("signing in", () => {
   it("keeps the sign-in, and neither the card number nor the PIN", async () => {
-    expect(await t.signIn()).toEqual({ ok: true, value: { permanent: true } });
+    // Unlike four digits, this is never in a time or a sealed value by chance
+    const card = { ...CARD, pin: "43*21" };
+    t.finna.card("501").pin = card.pin;
+    expect(await t.signIn(card)).toEqual({ ok: true, value: { permanent: true } });
     expect(await t.vault.loginInfo()).toMatchObject({ library: "helmet", ended: false });
     const answer = await loans();
     expect(answer.ok).toBe(true);
     // Nothing kept, sealed or not, was ever asked to hold them
     const all = JSON.stringify([...t.store.kept]);
-    expect(all).not.toContain(CARD.number);
-    expect(all).not.toContain(CARD.pin);
+    expect(all).not.toContain(card.number);
+    expect(all).not.toContain(card.pin);
   });
 
   it("goes to no address outside the list, whatever library is asked for", async () => {
