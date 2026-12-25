@@ -10,6 +10,7 @@ import { readCookie, setCookie } from "./cookies.js";
 import { Sealer } from "./crypto.js";
 import { encryptionKey, pinIsDigits, vaultOf, type Env, type WorkerEnv } from "./env.js";
 import { TICK, ask, escapeHtml, page, pick, pinField, takesLong, type PageOptions } from "./html.js";
+import { visit } from "./relay.js";
 import { clientKey, forgotPin, libraryName, pinError, signInAgain, viewFor } from "./signin.js";
 import { updatesLink } from "./updates.js";
 import { pinFingerprint, type PinResult } from "./vault.js";
@@ -55,7 +56,7 @@ export async function handleSettings(request: Request, env: Env, version: string
     case "login":
       return signInAgain(request, env);
     case "forget": {
-      const { ended } = await vault.signOut();
+      const { ended } = await visit(env, (v, relay) => v.signOut(relay));
       return settingsPage(v, { above: TICK, title: v.w.deleted, body: `<p>${ended ? v.w.deletedWhy : v.w.deletedHere}</p>${backToSettings(v)}` });
     }
     case "disconnect":

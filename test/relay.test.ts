@@ -1,0 +1,82 @@
+/** Requests to the library leave from the Worker's `fetch` handler, and never from the Durable Object. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Env } from "../src/env.js";
+import type { Exchange } from "../src/finna/site.js";
+import type { Relay } from "../src/relay.js";
+import { visit } from "../src/relay.js";
+import { FinnaVault } from "../src/vault-do.js";
+
+function vault(): FinnaVault {
+  const kept = new Map<string, unknown>();
+  const storage = {
+    get: async (key: string) => kept.get(key),
+    put: async (key: string, value: unknown) => void kept.set(key, value),
+    delete: async (key: string) => kept.delete(key),
+    list: async ({ prefix }: { prefix: string }) => new Map([...kept].filter(([k]) => k.startsWith(prefix))),
+  };
+  return new FinnaVault({ storage } as unknown as DurableObjectState, { TOKEN_ENCRYPTION_KEY: "ab".repeat(32) } as Env);
+}
+
+/** Answers with a refusal, so each visit is one request */
+function relayTo(asked: Exchange[], hold?: Promise<void>): Relay {
+  return async (request) => {
+    asked.push(request);
+    await hold;
+    return { status: 500, headers: [], setCookies: [], body: "" };
+  };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("the relay", () => {
+  it("carries every kind of call that asks the library's site", async () => {
+    const direct = vi.fn(async () => new Response("", { status: 500 }));
+    vi.stubGlobal("fetch", direct);
+    const v = vault();
+    const signIn = async (relay: Relay) => {
+      await v.putSignIn("tx", { kind: "signin", browser: "", stage: "card", library: "helmet" });
+      return v.signIn("tx", 0, "fi", { number: "1", pin: "2" }, "helmet", relay);
+    };
+    for (const call of [signIn, (relay: Relay) => v.shelves("helmet", "helmet.300", "fi", relay)]) {
+      const asked: Exchange[] = [];
+      expect(await call(relayTo(asked))).toMatchObject({ ok: false, problem: "offline" });
+      expect(asked.map((r) => new URL(r.url).host)).toEqual(["helmet.finna.fi"]);
+    }
+    const login = { library: "helmet", language: "fi", cookies: { a: "1" }, permanent: true, savedAt: 1 } as const;
+    // As if signed in: these look the login up first
+    const calls: ((relay: Relay) => Promise<unknown>)[] = [
+      (relay) => v.read({ ask: "loans" }, relay),
+      (relay) => v.prepare({ wish: "renew all" }, relay),
+      (relay) => v.signOut(relay),
+    ];
+    vi.spyOn((v as unknown as { vault: { login: () => Promise<unknown> } }).vault, "login").mockImplementation(async () => login);
+    for (const call of calls) {
+      const asked: Exchange[] = [];
+      await call(relayTo(asked));
+      expect(asked).toHaveLength(1);
+    }
+    expect(direct).not.toHaveBeenCalled();
+  });
+
+  it("is each caller's own, also when one waits for its turn", async () => {
+    const v = vault();
+    const [first, second]: [Exchange[], Exchange[]] = [[], []];
+    let go = () => {};
+    const held = new Promise<void>((resolve) => (go = resolve));
+    const one = v.shelves("helmet", "helmet.300", "fi", relayTo(first, held));
+    const two = v.shelves("helmet", "helmet.301", "fi", relayTo(second));
+    await vi.waitFor(() => expect(first).toHaveLength(1));
+    expect(second).toHaveLength(0);
+    go();
+    await Promise.all([one, two]);
+    expect([first, second].map((r) => r.map((x) => new URL(x.url).pathname))).toEqual([["/Record/helmet.300"], ["/Record/helmet.301"]]);
+  });
+
+  it("isn't used on the owner's computer, where a function can't be handed over", async () => {
+    const seen: unknown[] = [];
+    const ns = { jurisdiction: () => ns, idFromName: () => "", get: () => ({}) };
+    await visit({ VAULT: ns, LOCAL: {} } as unknown as Env, async (_, relay) => void seen.push(relay));
+    await visit({ VAULT: ns } as unknown as Env, async (_, relay) => void seen.push(typeof relay));
+    expect(seen).toEqual([undefined, "function"]);
+  });
+});

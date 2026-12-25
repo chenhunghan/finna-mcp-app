@@ -9,6 +9,7 @@ import { readCookie, setCookie } from "./cookies.js";
 import { Sealer, ipNetwork, randomId } from "./crypto.js";
 import { encryptionKey, pinIsDigits, vaultOf, type Env } from "./env.js";
 import { TICK, ask, choice, escapeHtml, field, page, pinField, takesLong, type PageOptions } from "./html.js";
+import { visit } from "./relay.js";
 import { checkSignInLink } from "./signin-link.js";
 import { LIMITS, sameStep, type PinResult, type SignInFailure, type SignInStep, type SignInTransaction } from "./vault.js";
 import { libraryLanguage, pageLanguage, wordsIn, type PageLanguage, type Words } from "./words.js";
@@ -151,7 +152,7 @@ async function signInStep(v: View, request: Request, form: FormData, id: string,
   const [library, tries] = String(form.get("at") ?? "").split(" ");
   if (!library || library !== tx.library || Number(tries) !== (tx.tries ?? 0)) return render(v, id, tx, failure(w, tx.failed), { number });
   if (!number || !pin) return render(v, id, tx, { text: w.typeBoth, wrong: true }, { number });
-  const answer = await vault.signIn(id, tx.tries ?? 0, libraryLanguage(request), { number, pin }, library);
+  const answer = await visit(env, (v, relay) => v.signIn(id, tx.tries ?? 0, libraryLanguage(request), { number, pin }, library, relay));
   if (answer.ok) return finish(v, id, tx, true);
   // Finished or deleted meanwhile
   const current = answer.problem === "signed-out" ? null : await vault.getSignIn(id);

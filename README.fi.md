@@ -25,7 +25,7 @@ Ohjelma toimii näin, jotta se pysyisi lähellä sitä, että yksi ihminen käyt
 - **Se kertoo, mikä se on:** jokaisessa pyynnössä on ohjelman nimi ja versio, mutta ei mitään sinusta.
 - **Se muuttaa jotakin vasta kahden vaiheen jälkeen.** Ensimmäinen näyttää, mikä muuttuisi. Toinen tekee sen, kerran.
 - **Se odottaa, kun Finna pyytää.** Finna voi vastata juuri alkaneelle käynnille esimerkiksi: "Tämän toiminnon voi suorittaa aikaisintaan 10 sekunnin kuluttua." Silloin ohjelma odottaa sen ajan, enintään puoli minuuttia, ja pyytää samaa sivua kerran uudelleen. Kirjautumista tai muutosta se ei koskaan lähetä toista kertaa.
-- **Jos sivusto estää sen muulla tavalla, rajoittaa sitä tai pyytää todistamaan, ettet ole robotti, se pysähtyy tunniksi** ja kertoo siitä. Se ei koskaan yritä kiertää estoa. Jos sivusto estää vain kirjan oman sivun, lainasi näkyvät silti.
+- **Jos sivusto estää sen muulla tavalla, rajoittaa sitä tai pyytää todistamaan, ettet ole robotti, se pysähtyy tunniksi** ja kertoo siitä sekä paikan, jonka kautta pyyntö kulki, jos se tiedetään. Se ei koskaan yritä kiertää estoa. Jos sivusto estää vain kirjan oman sivun, lainasi näkyvät silti.
 
 Aineistohaku on erillinen. Se käyttää Finnan [avointa rajapintaa](https://www.kiwi.fi/spaces/Finna/pages/51842373), jota saa käyttää kuka tahansa, ja toimii ilman kirjautumista.
 

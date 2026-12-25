@@ -13,6 +13,19 @@ import { CARD } from "./visit.js";
 export const PIN = "2468";
 export const ORIGIN = "https://finna.example";
 
+/** Only Cloudflare carries a function to a Durable Object (test/relay.test.ts). */
+function withoutRelay(vaults: Env["VAULT"]): Env["VAULT"] {
+  const get = (id: DurableObjectId) =>
+    new Proxy(vaults.get(id), {
+      get: (vault, method) => {
+        const call = Reflect.get(vault, method) as ((...args: unknown[]) => unknown) | undefined;
+        return call && ((...args: unknown[]) => call(...args.filter((a) => typeof a !== "function")));
+      },
+    });
+  const ns = { jurisdiction: () => ns, idFromName: (name: string) => vaults.idFromName(name), get };
+  return ns as unknown as Env["VAULT"];
+}
+
 /** What Store keeps in a file, in memory. */
 class MemoryStore {
   readonly kept = new Map<string, unknown>();
@@ -43,7 +56,7 @@ export class TestServer {
     };
     this.objects = new Objects<Env>(this.store, { FinnaVault: TestVault });
     this.env = {
-      VAULT: this.objects.namespace("FinnaVault") as Env["VAULT"],
+      VAULT: withoutRelay(this.objects.namespace("FinnaVault") as Env["VAULT"]),
       OWNER_PIN: o.pin ?? PIN,
       TOKEN_ENCRYPTION_KEY: "ab".repeat(32),
       ...(o.local !== false && { LOCAL: { reset: "npx finna-mcp-app reset", send } }),

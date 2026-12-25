@@ -9,6 +9,7 @@ import { Sealer } from "./crypto.js";
 import type { Answer, Wish } from "./desk.js";
 import { encryptionKey, vaultOf, type Env } from "./env.js";
 import { fetchOnce } from "./fetch-once.js";
+import { visit } from "./relay.js";
 import type { Change, Done } from "./finna/account.js";
 import * as say from "./say.js";
 import { createSignInLink } from "./signin-link.js";
@@ -68,7 +69,7 @@ export function createServer(env: Env, origin: string, { updates, now = Date.now
     }
   }
 
-  const prepare = (wish: Wish) => tell(vault.prepare(wish), ({ change, code }) => say.prepared(change, code));
+  const prepare = (wish: Wish) => tell(visit(env, (v, relay) => v.prepare(wish, relay)), ({ change, code }) => say.prepared(change, code));
 
   server.registerTool(
     "library_loans",
@@ -78,7 +79,7 @@ export function createServer(env: Env, origin: string, { updates, now = Date.now
       inputSchema: z.object({ card: CARD, due_by: DATE.optional().describe("Only loans due on this day or before") }),
       annotations: { title: "Loans", ...READS },
     },
-    async ({ card, due_by }) => tell(vault.read({ ask: "loans", ...(card && { card }) }) as Promise<Answer<say.Loans>>, (v) => say.loans(v, now(), due_by)),
+    async ({ card, due_by }) => tell(visit(env, (v, relay) => v.read({ ask: "loans", ...(card && { card }) }, relay)) as Promise<Answer<say.Loans>>, (v) => say.loans(v, now(), due_by)),
   );
 
   server.registerTool(
@@ -104,7 +105,7 @@ export function createServer(env: Env, origin: string, { updates, now = Date.now
       inputSchema: z.object({ card: CARD }),
       annotations: { title: "Reservations", ...READS },
     },
-    async ({ card }) => tell(vault.read({ ask: "holds", ...(card && { card }) }) as Promise<Answer<say.Holds>>, say.holds),
+    async ({ card }) => tell(visit(env, (v, relay) => v.read({ ask: "holds", ...(card && { card }) }, relay)) as Promise<Answer<say.Holds>>, say.holds),
   );
 
   registerSearch(server, {
@@ -134,7 +135,7 @@ export function createServer(env: Env, origin: string, { updates, now = Date.now
     async ({ record, branch, library }) => {
       const id = library === undefined ? undefined : libraryNamed(library);
       if (library !== undefined && !id) return said(`There's no such library here. These are: ${libraryList()}.`, true);
-      return tell(vault.shelves(id, record, "en"), (v) => say.shelves(libraryById(v.library)!.name.en, v, branch));
+      return tell(visit(env, (v, relay) => v.shelves(id, record, "en", relay)), (v) => say.shelves(libraryById(v.library)!.name.en, v, branch));
     },
   );
 
@@ -184,7 +185,7 @@ export function createServer(env: Env, origin: string, { updates, now = Date.now
     async ({ code }) =>
       tell(
         // When the call itself breaks off, such as at an update, nobody knows how far it came
-        vault.confirm(code).catch((): Answer<{ change: Change; done: Done }> => ({ ok: false, problem: "unknown-outcome", message: "This server was interrupted meanwhile." })),
+        visit(env, (v, relay) => v.confirm(code, relay)).catch((): Answer<{ change: Change; done: Done }> => ({ ok: false, problem: "unknown-outcome", message: "This server was interrupted meanwhile." })),
         ({ change, done }) => say.done(change, done),
       ),
   );
@@ -197,7 +198,7 @@ export function createServer(env: Env, origin: string, { updates, now = Date.now
       inputSchema: z.object({ card: CARD }),
       annotations: { title: "Fees", ...READS },
     },
-    async ({ card }) => tell(vault.read({ ask: "fees", ...(card && { card }) }) as Promise<Answer<say.AllFees>>, say.fees),
+    async ({ card }) => tell(visit(env, (v, relay) => v.read({ ask: "fees", ...(card && { card }) }, relay)) as Promise<Answer<say.AllFees>>, say.fees),
   );
 
   server.registerTool(
@@ -208,7 +209,7 @@ export function createServer(env: Env, origin: string, { updates, now = Date.now
       inputSchema: z.object({ card: CARD, page: z.int().min(1).max(50).optional() }),
       annotations: { title: "Earlier loans", ...READS },
     },
-    async ({ card, page = 1 }) => tell(vault.read({ ask: "history", page, ...(card && { card }) }) as Promise<Answer<say.History>>, (v) => say.history(v, page)),
+    async ({ card, page = 1 }) => tell(visit(env, (v, relay) => v.read({ ask: "history", page, ...(card && { card }) }, relay)) as Promise<Answer<say.History>>, (v) => say.history(v, page)),
   );
 
   server.registerTool(

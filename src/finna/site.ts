@@ -73,6 +73,8 @@ export class Site {
   waited = false;
   /** The last answer only said that it's too soon, which refuses the page and not us */
   onlyTooSoon = false;
+  /** Where Cloudflare took the last request, when the site is behind it: "HEL" is Helsinki */
+  private through: string | undefined;
 
   constructor(private o: SiteOptions) {
     this.library = o.library;
@@ -108,7 +110,7 @@ export class Site {
   }
 
   private stopped(why: string, says = ""): FinnaError {
-    this.refusal = new FinnaError("stopped", `${hostOf(this.library)} ${why}.${says} This server won't try to get around it and asks nothing more there for an hour. Use the library's own site.`);
+    this.refusal = new FinnaError("stopped", `${hostOf(this.library)} ${why}.${says}${this.through ? ` The request reached it through Cloudflare's data center ${this.through}${this.through === "HEL" ? " (Helsinki)" : ""}.` : ""} This server won't try to get around it and asks nothing more there for an hour. Use the library's own site.`);
     return this.refusal;
   }
 
@@ -186,6 +188,7 @@ export class Site {
       .finally(() => {
         if (this.o.last) this.o.last.at = Date.now();
       });
+    this.through = /-([A-Z]{3})$/.exec(reply.headers.get("cf-ray") ?? "")?.[1];
     await this.take(reply.setCookies);
     if (reply.headers.get("cf-mitigated")) throw this.stopped("asks for a browser");
     if (reply.status === 429) throw this.stopped("says there were too many requests");

@@ -558,6 +558,18 @@ describe("gently", () => {
     expect(v.finna.requests).toHaveLength(1);
   });
 
+  it.each([
+    ["8f1c2a3b4c5d6e7f-HEL", "through Cloudflare's data center HEL (Helsinki)."],
+    ["8f1c2a3b4c5d6e7f-FRA", "through Cloudflare's data center FRA."],
+    ["8f1c2a3b4c5d6e7f", undefined],
+  ])("says where the refused request reached the site, when that's known (%s)", async (ray, says) => {
+    const v = await signedIn();
+    v.finna.refuses = { status: 403, headers: { "cf-mitigated": "challenge", "cf-ray": ray } };
+    const { message } = await v.account().loans().catch((err: Error) => err) as Error;
+    if (says) expect(message).toContain(says);
+    else expect(message).not.toContain("data center");
+  });
+
   it("doesn't try a card again whose PIN the library refused", async () => {
     const v = await signedIn();
     v.finna.cards[1]!.savedPin = "old";
