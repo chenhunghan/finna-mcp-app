@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.3.0](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.2.0...finna-mcp-app-v0.3.0) (2026-12-25)
+
+
+### Features
+
+* assistants may use this in routines, and are told to be proactive ([#12](https://github.com/chenhunghan/finna-mcp-app/issues/12)) ([fe9fc15](https://github.com/chenhunghan/finna-mcp-app/commit/fe9fc15b61b3123cf95578301b19b3472b11b38c))
+
+
+### Bug Fixes
+
+* allow 5 logins in any hour and 10 in any day, not almost twice as many ([45fe106](https://github.com/chenhunghan/finna-mcp-app/commit/45fe10611bd334c30fbdec1e5cf2afe1da96f811))
+* ask for this server's PIN on every link once somebody has logged in ([45fe106](https://github.com/chenhunghan/finna-mcp-app/commit/45fe10611bd334c30fbdec1e5cf2afe1da96f811))
+* go on after the encryption key couldn't be loaded once ([45fe106](https://github.com/chenhunghan/finna-mcp-app/commit/45fe10611bd334c30fbdec1e5cf2afe1da96f811))
+* keep a second between the library's pages when you ask several things at once ([45fe106](https://github.com/chenhunghan/finna-mcp-app/commit/45fe10611bd334c30fbdec1e5cf2afe1da96f811))
+* never send a change with another login than the one it was made for ([45fe106](https://github.com/chenhunghan/finna-mcp-app/commit/45fe10611bd334c30fbdec1e5cf2afe1da96f811))
+* note a refused PIN for the card it's from, when another was chosen meanwhile ([45fe106](https://github.com/chenhunghan/finna-mcp-app/commit/45fe10611bd334c30fbdec1e5cf2afe1da96f811))
+* notice when another card is chosen on the library's site during a change ([45fe106](https://github.com/chenhunghan/finna-mcp-app/commit/45fe10611bd334c30fbdec1e5cf2afe1da96f811))
+* say so when "renew everything" leaves out loans past the fourth page ([45fe106](https://github.com/chenhunghan/finna-mcp-app/commit/45fe10611bd334c30fbdec1e5cf2afe1da96f811))
+* say that a change's outcome is unknown when this server was interrupted ([45fe106](https://github.com/chenhunghan/finna-mcp-app/commit/45fe10611bd334c30fbdec1e5cf2afe1da96f811))
+* say which loans were renewed when the next card can't be opened ([45fe106](https://github.com/chenhunghan/finna-mcp-app/commit/45fe10611bd334c30fbdec1e5cf2afe1da96f811))
+* send a card number and PIN only to the library they were typed for ([45fe106](https://github.com/chenhunghan/finna-mcp-app/commit/45fe10611bd334c30fbdec1e5cf2afe1da96f811))
+* tell what really happened to a change, and send it only to the right card ([#10](https://github.com/chenhunghan/finna-mcp-app/issues/10)) ([45fe106](https://github.com/chenhunghan/finna-mcp-app/commit/45fe10611bd334c30fbdec1e5cf2afe1da96f811))
+* try a card's PIN once, on whichever page the library refuses it, and not again when the card is shown later ([45fe106](https://github.com/chenhunghan/finna-mcp-app/commit/45fe10611bd334c30fbdec1e5cf2afe1da96f811))
+
 ## [0.2.0](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.1.1...finna-mcp-app-v0.2.0) (2026-12-23)
 
 
