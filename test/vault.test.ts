@@ -65,6 +65,48 @@ describe("sign-ins at the library", () => {
     expect(await vault.reserveLogin()).toEqual({ ok: true });
   });
 
+  it("are at most 5 in any hour and 10 in any day, however they're spread", async () => {
+    const from = now;
+    const made: number[] = [];
+    // One early and the rest late: when the first hour or day is over, there isn't room for a whole new one
+    const minutes = [0, ...Array.from({ length: 5 }, () => 59), ...Array.from({ length: 5 }, () => 60), 118, 119, 120, 180, 1439, 1440, 1441, 1500, 1501];
+    for (const minute of minutes) {
+      now = from + minute * MINUTE;
+      const turn = await vault.reserveLogin();
+      if (turn.ok) made.push(minute);
+      else {
+        // It says when there's room again
+        now += turn.retryAfterMs - 1;
+        expect(await vault.reserveLogin()).toEqual({ ok: false, retryAfterMs: 1 });
+      }
+    }
+    const most = (window: number) => Math.max(...made.map((t) => made.filter((x) => x >= t && x < t + window).length));
+    expect([most(60), most(24 * 60)]).toEqual([5, 10]);
+  });
+
+  it("that version 0.2.0 counted still count, as late as they can have been", async () => {
+    const old = (count: number, began: number) => {
+      kept.set("rate:login-hour", { count, exp: began + HOUR });
+      kept.set("rate:login-day", { count, exp: began + 24 * HOUR });
+    };
+    // 4 of these 5 were a minute ago, for all we know
+    old(5, now - 59 * MINUTE);
+    expect(await vault.reserveLogin()).toEqual({ ok: false, retryAfterMs: MINUTE });
+    now += MINUTE;
+    // Another limit's turn tidies up, and must leave them
+    await vault.rateLimit("links", 30, HOUR);
+    expect(await vault.reserveLogin()).toEqual({ ok: true });
+    expect(await vault.reserveLogin()).toEqual({ ok: false, retryAfterMs: HOUR });
+    // Also when the first one after the update comes later
+    vault = open();
+    old(5, now - 100 * MINUTE);
+    await vault.rateLimit("links", 30, HOUR);
+    expect((await Promise.all([1, 2].map(() => vault.reserveLogin()))).map((r) => r.ok)).toEqual([true, false]);
+    // And they end
+    now += HOUR;
+    for (let i = 0; i < 4; i++) expect(await vault.reserveLogin()).toEqual({ ok: true });
+  });
+
   it("begin once for each form that was shown", async () => {
     await vault.putSignIn("t", tx());
     expect(await Promise.all([vault.beginTry("t", 0), vault.beginTry("t", 0)])).toEqual(["helmet", null]);

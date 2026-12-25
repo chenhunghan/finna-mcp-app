@@ -252,18 +252,27 @@ export class Vault {
   private reserve(buckets: { bucket: string; limit: number; windowMs: number }[]): Promise<RateResult> {
     return this.serial(async () => {
       const now = this.now();
-      const states = await Promise.all(
-        buckets.map(async (b) => {
-          const rec = await this.storage.get<{ count: number; exp: number }>(`rate:${b.bucket}`);
-          return rec && rec.exp > now ? rec : { count: 0, exp: now + b.windowMs };
-        }),
-      );
-      const full = states.filter((s, i) => s.count >= buckets[i]!.limit);
-      if (full.length) return { ok: false, retryAfterMs: Math.max(...full.map((s) => s.exp)) - now };
+      const states = await Promise.all(buckets.map((b) => this.counted(b.bucket, b.windowMs)));
+      // Full until enough of the oldest are a window ago
+      const full = buckets.flatMap(({ limit, windowMs }, i) => (states[i]!.length < limit ? [] : [states[i]!.at(-limit)! + windowMs]));
+      if (full.length) return { ok: false, retryAfterMs: Math.max(...full) - now };
       await this.sweep("rate:");
-      for (const [i, b] of buckets.entries()) await this.storage.put(`rate:${b.bucket}`, { count: states[i]!.count + 1, exp: states[i]!.exp });
+      for (const [i, b] of buckets.entries()) {
+        const times = [...states[i]!, now];
+        // `count` is for an earlier version, should somebody go back to one
+        await this.storage.put(`rate:${b.bucket}`, { times, count: times.length, exp: now + b.windowMs });
+      }
       return { ok: true };
     });
+  }
+
+  /** When each event of the last `windowMs` was counted, oldest first: so a limit holds over any such time. */
+  private async counted(bucket: string, windowMs: number): Promise<number[]> {
+    const now = this.now();
+    const rec = await this.storage.get<{ times?: number[]; count: number; exp: number }>(`rate:${bucket}`);
+    // Up to 0.2.0 only how many: the first began the window that ends at `exp`, the others can have come at any time since
+    const times = rec?.times ?? Array.from({ length: rec?.count ?? 0 }, (_, i) => (i ? Math.min(rec!.exp, now) : rec!.exp - windowMs));
+    return times.filter((t) => t > now - windowMs);
   }
 
   // ── The sign-in at the library ────────────────────
@@ -464,8 +473,10 @@ export class Vault {
     const now = this.now();
     if (now - (this.lastSweep.get(prefix) ?? -Infinity) < LIMITS.sweepEveryMs) return;
     this.lastSweep.set(prefix, now);
-    for (const [key, rec] of await this.storage.list<{ exp?: number }>({ prefix })) {
-      if (typeof rec?.exp === "number" && rec.exp <= now) await this.storage.delete(key);
+    for (const [key, rec] of await this.storage.list<{ exp?: number; count?: number; times?: number[] }>({ prefix })) {
+      // What 0.2.0 counted can still count after its `exp`, for a day at most (see counted)
+      const longer = rec?.count !== undefined && !rec.times ? DAY : 0;
+      if (typeof rec?.exp === "number" && rec.exp + longer <= now) await this.storage.delete(key);
     }
   }
 }
