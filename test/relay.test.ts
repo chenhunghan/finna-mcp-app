@@ -1,6 +1,7 @@
 /** Requests to the library leave from the Worker's `fetch` handler, and never from the Durable Object. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env.js";
+import { TIMEOUT_MS } from "../src/fetch-once.js";
 import type { Exchange } from "../src/finna/site.js";
 import type { Relay } from "../src/relay.js";
 import { relayed, through, visit } from "../src/relay.js";
@@ -26,7 +27,10 @@ function relayTo(asked: Exchange[], hold?: Promise<void>): Relay {
   };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("the relay", () => {
   it("carries every kind of call that asks the library's site", async () => {
@@ -94,6 +98,35 @@ describe("the relay", () => {
     // The site gave no answer: that's no reason to ask again
     await through(async () => undefined, async () => void (await expect(relayed({ ...page, method: "GET" })).rejects.toThrow("No answer")));
     expect(direct).toEqual([]);
+  });
+
+  it("keeps no later question waiting for a handler that's lost without a word", async () => {
+    vi.useFakeTimers();
+    const direct: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, { method }: RequestInit) => {
+      direct.push(`${method} ${new URL(url).pathname}`);
+      return new Response("");
+    });
+    const v = vault();
+    const lost = vi.fn(() => new Promise<never>(() => undefined));
+    const asked: Exchange[] = [];
+    const answers = Promise.all([v.shelves("helmet", "helmet.300", "fi", lost), v.shelves("helmet", "helmet.301", "fi", relayTo(asked))]);
+    await vi.advanceTimersByTimeAsync(2 * TIMEOUT_MS);
+    expect(asked.map((r) => new URL(r.url).pathname)).toEqual(["/Record/helmet.301"]);
+    expect((await answers)[0]).toMatchObject({ ok: false, problem: "offline" });
+    // No answer: that's no reason to ask again
+    expect(direct).toEqual([]);
+
+    // A change stays unknown and isn't sent again; the rest of its visit goes from the object
+    const change = through(lost, async () => {
+      await expect(relayed({ url: "https://helmet.finna.fi/a", headers: {}, method: "POST", body: "a=1" })).rejects.toThrow("No answer");
+      expect(direct).toEqual([]);
+      await relayed({ url: "https://helmet.finna.fi/b", headers: {}, method: "GET" });
+    });
+    await vi.advanceTimersByTimeAsync(2 * TIMEOUT_MS);
+    await change;
+    expect(direct).toEqual(["GET /b"]);
+    expect(lost).toHaveBeenCalledTimes(2);
   });
 
   it("isn't used on the owner's computer, where a function can't be handed over", async () => {
