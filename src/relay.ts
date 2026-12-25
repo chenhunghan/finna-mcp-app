@@ -12,11 +12,12 @@ import type { Exchange, Reply, Send } from "./finna/site.js";
 
 /** A reply as it can cross between the two */
 type Carried = Omit<Reply, "headers"> & { headers: [string, string][] };
-export type Relay = (request: Exchange) => Promise<Carried>;
+/** Nothing when the site gave no answer. It throws only when the handler itself is gone. */
+export type Relay = (request: Exchange) => Promise<Carried | undefined>;
 
 const relay: Relay = async (request) => {
-  const { status, headers, setCookies, body } = await fetchOnce(request);
-  return { status, headers: [...(headers as Headers)], setCookies, body };
+  const reply = await fetchOnce(request).catch(() => undefined);
+  return reply && { ...reply, headers: [...(reply.headers as Headers)] };
 };
 
 /** In the `fetch` handler: a call to the vault that may ask the library's site. */
@@ -24,20 +25,34 @@ export function visit<P extends Promise<unknown>>(env: Env, call: (vault: Return
   // On the owner's computer everything leaves from there
   if (env.LOCAL) return call(vaultOf(env));
   const work = call(vaultOf(env), relay);
-  // An assistant that gives up mustn't cut a visit off: Finna's new cookies would be lost, and with them the login
+  // An assistant that gives up doesn't cut a visit off: Cloudflare keeps the handler for 30 more seconds
   waitUntil(Promise.resolve(work).catch(() => undefined));
   return work;
 }
 
-const current = new AsyncLocalStorage<Relay | undefined>();
+const current = new AsyncLocalStorage<{ relay: Relay | undefined }>();
 
 /** In the Durable Object: what `run` asks of the site goes through `relay`, also when it has to wait for its turn. */
-export const through = <T>(relay: Relay | undefined, run: () => T): T => current.run(relay, run);
+export const through = <T>(relay: Relay | undefined, run: () => T): T => current.run({ relay }, run);
 
-/** Without a relay, such as from a page of the version before an update, it leaves from the object itself. */
+/**
+ * Without a relay it leaves from the object itself: from a page of the version
+ * before an update, and once the handler is gone, long after its assistant.
+ * The visit has to end well all the same, with its new cookies kept and the
+ * person's own card chosen again.
+ */
 export const relayed: Send = async (request) => {
-  const relay = current.getStore();
-  if (!relay) return fetchOnce(request);
-  const reply = await relay(request);
+  const way = current.getStore();
+  if (!way?.relay) return fetchOnce(request);
+  let reply: Carried | undefined;
+  try {
+    reply = await way.relay(request);
+  } catch (err) {
+    way.relay = undefined;
+    // It may have been sent: only a page is asked for again, never a login or a change
+    if (request.method !== "GET") throw err;
+    return fetchOnce(request);
+  }
+  if (!reply) throw new Error("No answer from the site");
   return { ...reply, headers: new Headers(reply.headers) };
 };

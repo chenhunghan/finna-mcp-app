@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env.js";
 import type { Exchange } from "../src/finna/site.js";
 import type { Relay } from "../src/relay.js";
-import { visit } from "../src/relay.js";
+import { relayed, through, visit } from "../src/relay.js";
 import { FinnaVault } from "../src/vault-do.js";
 
 function vault(): FinnaVault {
@@ -70,6 +70,30 @@ describe("the relay", () => {
     go();
     await Promise.all([one, two]);
     expect([first, second].map((r) => r.map((x) => new URL(x.url).pathname))).toEqual([["/Record/helmet.300"], ["/Record/helmet.301"]]);
+  });
+
+  it("lets a visit go on from the object once its handler is gone, and sends no login or change again", async () => {
+    const direct: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, { method }: RequestInit) => {
+      direct.push(`${method} ${new URL(url).pathname}`);
+      return new Response(`<form method="post" action="/MyResearch/Home" name="loginForm"></form>`);
+    });
+    const gone: Relay = async () => {
+      throw new Error("The handler was cancelled");
+    };
+    const page = { url: "https://helmet.finna.fi/a", headers: {} };
+    await through(gone, async () => {
+      expect((await relayed({ ...page, method: "GET" })).status).toBe(200);
+      // The way is known now, so a change after it goes out, once
+      await relayed({ ...page, method: "POST", body: "a=1" });
+    });
+    expect(direct).toEqual(["GET /a", "POST /a"]);
+    direct.length = 0;
+    await through(gone, async () => void (await expect(relayed({ ...page, method: "POST", body: "a=1" })).rejects.toThrow("cancelled")));
+    expect(direct).toEqual([]);
+    // The site gave no answer: that's no reason to ask again
+    await through(async () => undefined, async () => void (await expect(relayed({ ...page, method: "GET" })).rejects.toThrow("No answer")));
+    expect(direct).toEqual([]);
   });
 
   it("isn't used on the owner's computer, where a function can't be handed over", async () => {
