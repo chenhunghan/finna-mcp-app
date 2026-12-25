@@ -44,6 +44,30 @@ describe("signing in", () => {
     expect(t.finna.requests).toHaveLength(0);
   });
 
+  it("never sends a PIN again by itself when the library's system couldn't check it", async () => {
+    t.finna.cannotCheck = true;
+    const logins: string[] = [];
+    const { send } = t.finna;
+    t.finna.send = (r) => {
+      if (r.method === "POST") logins.push(r.url);
+      return send(r);
+    };
+    await t.vault.putSignIn("tx", { kind: "signin", browser: "", stage: "card", library: "helmet" });
+    const form = () => t.vault.signIn("tx", 0, "fi", CARD, "helmet");
+    expect(await form()).toMatchObject({ ok: false, problem: "offline" });
+    expect(await t.vault.getSignIn("tx")).toMatchObject({ failed: "offline", tries: 1 });
+    // Neither the same form sent again nor a question is another try, also once the system works
+    t.finna.cannotCheck = false;
+    expect(await form()).toMatchObject({ ok: false, problem: "gone" });
+    expect(await loans()).toMatchObject({ ok: false, problem: "signed-out" });
+    expect(logins).toHaveLength(1);
+    // Each one that the person sends counts, whatever the answer
+    t.finna.cannotCheck = true;
+    for (let i = 2; i <= 5; i++) expect(await t.signIn()).toMatchObject({ problem: "offline" });
+    expect(await t.signIn()).toMatchObject({ problem: "too-many-logins" });
+    expect(logins).toHaveLength(5);
+  });
+
   it("sends a form that's clicked twice once", async () => {
     await t.vault.putSignIn("tx", { kind: "signin", browser: "", stage: "card", library: "helmet" });
     const wrong = { ...CARD, pin: "0000" };
@@ -121,6 +145,20 @@ describe("questions", () => {
     expect(await loans()).toMatchObject({ ok: false, problem: "signed-out" });
     expect(t.finna.requests).toHaveLength(asked);
     expect(await t.vault.loginInfo()).toMatchObject({ ended: true });
+  });
+
+  it.each([
+    ["loans", () => loans()],
+    ["fees", () => t.vault.read({ ask: "fees" })],
+  ])("keep the sign-in when a page that isn't Finna's stands in for it (%s)", async (_, ask) => {
+    await t.signIn();
+    t.finna.refuses = { status: 200, body: "<html><title>Huoltokatko</title><h1>Huoltokatko</h1></html>" };
+    for (let i = 0; i < 3; i++) expect(await ask()).toMatchObject({ ok: false, problem: "offline" });
+    // One page a question, and never another login
+    expect(t.finna.requests.map((r) => r.method)).toEqual(["GET", "GET", "GET"]);
+    expect(await t.vault.loginInfo()).toMatchObject({ ended: false });
+    t.finna.refuses = undefined;
+    expect(await ask()).toMatchObject({ ok: true });
   });
 
   it("are at most 60 an hour", async () => {

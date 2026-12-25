@@ -96,6 +96,12 @@ describe.each(["fi", "sv", "en"] as const)("in %s", (language) => {
     expect(err).toMatchObject({ problem: "wrong-login", message: expect.stringMatching(/PIN/) });
     expect(v.finna.failedLogins).toBe(1);
   });
+
+  it("doesn't call the card wrong when the library's system couldn't check it", async () => {
+    const v = new Visits(new FakeFinna(), language);
+    v.finna.cannotCheck = true;
+    expect(await problem(signIn(v.site(), CARD))).toBe("offline");
+  });
 });
 
 describe("signing in", () => {

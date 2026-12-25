@@ -21,6 +21,8 @@ export async function signIn(site: Site, card: { number: string; pin: string }):
   // Finna took the login and then asked us to wait: this isn't about the PIN
   if (site.waited) throw new FinnaError("unexpected", "Finna ended the login right after it began.");
   if (one('input[name="processCancel"]', page.doc)) throw new FinnaError("not-possible", "This library sends a code by email when signing in, which doesn't work here yet.");
+  // Any other sentence counts as a no: trying on after one we don't know could lock the card
+  if (page.couldNotCheck) throw new FinnaError("offline", "The library's system couldn't check the card.");
   if (one('form[name="loginForm"]', page.doc)) throw new FinnaError("wrong-login", page.messages("danger"));
   throw new FinnaError("unexpected", "Finna answered the sign-in with a page this server doesn't know.");
 }

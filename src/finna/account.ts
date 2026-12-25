@@ -276,7 +276,7 @@ export class Account {
 
   private async open(path: string, from?: string, card = this.now): Promise<Page> {
     const page = await this.site.open(path, from ? { from } : {});
-    if (!page.signedIn) throw new FinnaError("signed-out", "Finna needs a new sign-in.");
+    if (!page.signedIn) throw notSignedIn(page);
     if (this.noteRefusal(page, card)) throw !card || shows(page, card) ? cardRefused() : new FinnaError("unexpected", "Another card was chosen on the library's site meanwhile. Ask again.");
     return page;
   }
@@ -332,7 +332,7 @@ export class Account {
   /** The first page of a visit: which cards there are, and which one Finna shows. `page` is missing when that card is refused. */
   private async arrive(path: string): Promise<{ page?: Page; cards: Card[] }> {
     const page = await this.site.open(path);
-    if (!page.signedIn) throw new FinnaError("signed-out", "Finna needs a new sign-in.");
+    if (!page.signedIn) throw notSignedIn(page);
     const cards = cardsOf(page);
     if (!cards.length) cards.push({ id: "", label: "card", shown: true });
     this.now ??= cards.find((c) => c.shown);
@@ -501,4 +501,10 @@ function renewed(loan: Loan, answer: Page | null, card: Card): Done["results"][n
   const above = answer.error || withoutNumbers(answer.blocks);
   if (now && above) return { ...base, ok: false, due, said: above };
   return { ...base, ok: "unknown", due, ...(above && { said: above }) };
+}
+
+/** Only Finna's own sign-in ends the one that's kept. */
+function notSignedIn(page: Page): FinnaError {
+  if (page.signedOut) return new FinnaError("signed-out", "Finna needs a new sign-in.");
+  return new FinnaError("offline", "The library's site answered with a page this server doesn't know, perhaps about maintenance. The sign-in is kept, so try again later. If this goes on, the user can log in again in this server's settings.");
 }

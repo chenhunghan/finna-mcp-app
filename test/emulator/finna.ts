@@ -52,6 +52,8 @@ export class FakeFinna {
   changes: string[] = [];
   /** Wrong PINs, on the sign-in page and with a PIN that Finna has saved */
   failedLogins = 0;
+  /** The library's system can't check a card at the login */
+  cannotCheck = false;
   warnings = 0;
   /** Requests under way at the same time, at most */
   atOnce = 0;
@@ -227,6 +229,7 @@ export class FakeFinna {
   }
 
   private login(body: URLSearchParams, s: Session, w: Words, set: string[]): Reply {
+    if (this.cannotCheck) return this.loginPage(s, w, w.technical);
     const card = this.cards.find((c) => c.number === body.get("username") && c.pin === body.get("password"));
     if (body.get("auth_method") !== "MultiILS" || body.get("target") !== "helmet" || body.get("csrf") !== s.csrf || !card) {
       this.failedLogins++;
