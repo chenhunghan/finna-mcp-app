@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.1](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.3.0...finna-mcp-app-v0.3.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* don't call the card number and PIN wrong when the library's system couldn't check them ([74641f5](https://github.com/chenhunghan/finna-mcp-app/commit/74641f57eeafc24209167167151128945ccf71ec))
+* keep working when the first visitor leaves while the encryption key loads ([74641f5](https://github.com/chenhunghan/finna-mcp-app/commit/74641f57eeafc24209167167151128945ccf71ec))
+* stay logged in when the library's site shows a maintenance page ([74641f5](https://github.com/chenhunghan/finna-mcp-app/commit/74641f57eeafc24209167167151128945ccf71ec))
+
 ## [0.3.0](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.2.0...finna-mcp-app-v0.3.0) (2026-12-25)
 
 
