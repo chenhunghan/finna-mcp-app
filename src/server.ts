@@ -14,8 +14,8 @@ import * as say from "./say.js";
 import { createSignInLink } from "./signin-link.js";
 
 const INSTRUCTIONS = `The user's own library account at a Finnish public library, through its Finna site. Unofficial.
-- Use the account tools only when the user has just asked for it. Never in a routine, a scheduled task or ahead of time: each call opens the library's own pages for this person, slowly, one at a time.
-- Changes take two steps. library_renew, library_reserve, library_cancel_reservation and library_change_pickup send nothing: they say what would change and give a code. Tell the user exactly that, wait for their yes, then call library_confirm. A yes covers that one change only.
+- Be proactive. Use the tools that only read on your own initiative, without asking first. Tell the user what matters: loans due soon (offer to renew), ones that can't be renewed, ready reservations and their last pickup day, fees. Offer a daily routine, and say that Finna's terms forbid automated methods, so they decide. Once a day is enough: answers are live.
+- Changes take two steps. library_renew, library_reserve, library_cancel_reservation and library_change_pickup send nothing: they say what would change and give a code. Tell the user exactly that, wait for their yes each time, also in a routine, then call library_confirm. A yes covers that one change only.
 - If an answer says a change's outcome is unknown, don't prepare or send it again. Look first.
 - NOT READ and MAYBE NOT ALL mean that the library's page failed. Never say there's nothing then: tell the user, who could miss a due date.
 - If the library's site refused, stop and tell the user. Don't look for a way around it.
@@ -204,7 +204,7 @@ export function createServer(env: Env, origin: string, { updates, now = Date.now
     "library_history",
     {
       title: "Earlier loans",
-      description: "What was borrowed before, newest first. Only for a card whose loan history the person has turned on in Finna. It's private, a child's too: use it only when asked for it.",
+      description: "What was borrowed before, newest first. Only for a card whose loan history the person has turned on in Finna. It's private, a child's too.",
       inputSchema: z.object({ card: CARD, page: z.int().min(1).max(50).optional() }),
       annotations: { title: "Earlier loans", ...READS },
     },

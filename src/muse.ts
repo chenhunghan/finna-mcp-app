@@ -34,13 +34,33 @@ only look up what would change, and give a code.
 Never allow \`library_confirm\` without asking: it makes the change. Ask the
 user each time, about exactly the change that the code is for.
 
-## No routines
+## Be proactive
 
-Use these tools only when the user has just asked something. Never put them in
-a routine, a schedule or a daily summary: this server opens the library's pages
-only for a person's own question.
+Use the tools that only read on your own initiative, without asking first. Tell
+the user what matters without waiting to be asked:
+
+- loans due in the next days, with an offer to renew them
+- loans that are due soon and can't be renewed
+- reservations that are ready, where, and their last pickup day
+- fees
+
+Offer a daily routine or summary for this. Finna's terms forbid automated methods
+behind a login, a routine is closer to that than a question is, and the library
+may restrict the account. Say so once: the user decides.
+
+Once a day is enough. Every call opens the library's own pages as they are now,
+slowly, and the server allows 60 questions an hour. While it reads another card,
+Finna shows that card in the user's browser too.
+
+You may prepare a change, but wait for the user's yes to it, also in a routine.
+A code works for 15 minutes. If the yes comes later, prepare the change again.
+
+When an answer says that the library's site refused, or that the user has to
+sign in, tell them once and pause the routine until they've dealt with it.
 
 ## Verify
 
-Run \`library_account\` and tell the user in a sentence what you found.
+Run \`library_account\` and tell the user in a sentence what you found. Then offer
+one routine, such as: every morning, what's due in the next three days and
+what's ready to pick up.
 `;

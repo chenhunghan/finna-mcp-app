@@ -62,7 +62,7 @@ export interface SiteOptions {
   last?: { at: number };
 }
 
-/** Only made for something the person just asked: nothing here opens a page by itself, ahead of time or to stay signed in. */
+/** Only made for an assistant's call, also one from a person's routine: nothing here opens a page by itself, ahead of time or to stay signed in. */
 export class Site {
   readonly library: Library;
   private cookies: Cookies;

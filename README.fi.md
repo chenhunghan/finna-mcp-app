@@ -16,11 +16,11 @@ Jokaisen kirjaston Finna-sivustolla on käyttöehdot. Kirjautumista vaativista s
 
 Lainaus on [Finnan julkaiseman ohjelmiston](https://github.com/NatLibFi/NDL-VuFind2/blob/dev/themes/finna2/templates/content/terms_fi.phtml) suomenkielisistä ehdoista, luettu joulukuussa 2026. Oman kirjastosi sivu ratkaisee: Helmetissä se on [helmet.finna.fi/Content/terms](https://helmet.finna.fi/Content/terms).
 
-Emme väitä, että ehdot sallivat sen, mitä tämä ohjelma tekee. Kirjastosi voi rajoittaa käyttöäsi. Päätä itse tai kysy kirjastostasi.
+Emme väitä, että ehdot sallivat sen, mitä tämä ohjelma tekee. Kirjastosi voi rajoittaa käyttöäsi. Ajastettu tehtävä, kuten päivittäinen yhteenveto, on lähempänä automaattista käyttöä kuin yksittäinen kysymys. Päätä itse tai kysy kirjastostasi.
 
 Ohjelma toimii näin, jotta se pysyisi lähellä sitä, että yksi ihminen käyttää omaa tiliään:
 
-- **Se avaa tilisi vain, kun kysyt jotakin.** Se ei tarkista mitään taustalla, ei hae mitään etukäteen eikä pidä kirjautumista yllä.
+- **Se ei tee mitään itsestään.** Se avaa tilisi vain, kun avustajasi kysyy jotakin: sinun pyynnöstäsi, omasta aloitteestaan tai ajastetussa tehtävässä, jonka olet ottanut käyttöön. Se ei itse tarkista mitään taustalla, ei hae mitään etukäteen eikä pidä kirjautumista yllä.
 - **Yksi sivu kerrallaan,** sekunnin välein, ja vain ne sivut, jotka kysymykseesi tarvitaan. Enintään 60 kysymystä tunnissa.
 - **Se kertoo, mikä se on:** jokaisessa pyynnössä on ohjelman nimi ja versio, mutta ei mitään sinusta.
 - **Se muuttaa jotakin vasta kahden vaiheen jälkeen.** Ensimmäinen näyttää, mikä muuttuisi. Toinen tekee sen, kerran.

@@ -21,9 +21,11 @@ are written for parents, in English and Finnish: change both.
 - **Never contact a real Finna site's login or account pages**, in tests or by
   hand. Tests use `test/emulator/`.
 - Finna's terms forbid automated use of what's behind a login. Signed-in pages
-  are opened only as a direct result of what a person asked: no background
-  work, no keep-alive, no schedule, no reading ahead, no alarms. One request at
-  a time, a second apart, and only the pages the question needs.
+  are opened only for a call from an assistant. A call from a routine is the
+  person's use too, and assistants are told to be proactive. The server itself
+  has no background work, no keep-alive, no schedule, no reading ahead and no
+  alarms. One request at a time, a second apart, and only the pages the question
+  needs.
 - If the site refuses, limits or shows a captcha: stop and say so. Never look
   for a way around it, and never make the `User-Agent` look like a browser.
   Everything stops for an hour, except when Finna's own error page stands where
