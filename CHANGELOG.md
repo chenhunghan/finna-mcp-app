@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.3.1...finna-mcp-app-v0.4.0) (2026-12-25)
+
+
+### Features
+
+* ask the library from Finland, and say where a refused request went through ([#17](https://github.com/chenhunghan/finna-mcp-app/issues/17)) ([589a930](https://github.com/chenhunghan/finna-mcp-app/commit/589a930ee09bf9dc25309ffc19fc966f71591391))
+
 ## [0.3.1](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.3.0...finna-mcp-app-v0.3.1) (2026-12-25)
 
 
