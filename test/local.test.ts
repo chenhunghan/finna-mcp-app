@@ -286,6 +286,12 @@ describe("a request from this computer", () => {
     await expect(sendOnce({ url: endless, ...change })).rejects.toThrow("too large");
   });
 
+  it.each([[403, {}], [429, {}], [503, { "cf-mitigated": "challenge" }]])("takes a %i %j for one also when its page breaks off", async (status, headers) => {
+    const url = await server((res) => void res.writeHead(status, { "content-length": "100", ...headers }).write("half", () => res.destroy()));
+    expect(await sendOnce({ url, ...change })).toMatchObject({ status, body: "" });
+    expect(requests).toHaveLength(1);
+  });
+
   it("never takes the start of an answer that is too large for the whole", async () => {
     // Its end is here already when the limit is passed
     for (const size of [MAX_BYTES + 1, MAX_BYTES + 100_000]) {
