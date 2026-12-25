@@ -16,11 +16,11 @@ Every library's Finna site has a page of terms. About the pages behind a login i
 
 That's from the English terms in [Finna's published software](https://github.com/NatLibFi/NDL-VuFind2/blob/dev/themes/finna2/templates/content/terms_en-gb.phtml), read in December 2026. Your own library's page counts: for Helmet it's [helmet.finna.fi/Content/terms](https://helmet.finna.fi/Content/terms).
 
-We don't claim that these terms allow what this program does. Your library may restrict your access. Decide for yourself, or ask your library.
+We don't claim that these terms allow what this program does. Your library may restrict your access. A routine, such as a daily summary, is closer to automated use than a question is. Decide for yourself, or ask your library.
 
 This is how it behaves, so that it stays close to one person using their own account:
 
-- **It opens your account only when you ask something.** No checks in the background, no reading ahead, nothing to stay logged in.
+- **It does nothing by itself.** It opens your account only when your assistant asks something: because you did, on its own initiative, or in a routine you've set up. No checks of its own in the background, no reading ahead, nothing to stay logged in.
 - **One page at a time,** with a second between them, and only the pages your question needs. At most 60 questions an hour.
 - **It says what it is:** each request names finna-mcp-app and its version, and nothing about you.
 - **It changes something only after two steps.** The first shows what would change. The second does it, once.

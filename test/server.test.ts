@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { museGuide } from "../src/muse.js";
 import { fees } from "../src/say.js";
 import { FinnaVault } from "../src/vault-do.js";
 import type { FakeLoan } from "./emulator/family.js";
@@ -340,6 +341,19 @@ describe("what the assistant is told", () => {
     const { tools } = await app.listTools();
     expect(tools.filter((x) => !x.annotations?.readOnlyHint).map((x) => x.name)).toEqual(["library_confirm"]);
     expect(tools.find((x) => x.name === "library_confirm")!.annotations).toMatchObject({ destructiveHint: true, idempotentHint: false });
+  });
+
+  it("is to be proactive, also in a routine, and still to wait for each yes", async () => {
+    const { tools } = await app.listTools();
+    const guide = museGuide("finna.example");
+    for (const text of [app.getInstructions()!, guide]) {
+      expect(text).toMatch(/be proactive/i);
+      expect(text.replace(/\s+/g, " ")).toContain("tools that only read on your own initiative, without asking first");
+      expect(text).toContain("Offer a daily routine");
+      expect(text).toContain("Finna's terms forbid automated methods");
+      expect(text).toMatch(/yes[^.]*, also in a routine/);
+    }
+    for (const text of [app.getInstructions()!, guide, JSON.stringify(tools)]) expect(text.replace(/\s+/g, " ")).not.toMatch(/just asked|only when (the user|asked)|never (put|in)[^.]*routine|no routines|ahead of time/i);
   });
 
   it("stays small", async () => {
