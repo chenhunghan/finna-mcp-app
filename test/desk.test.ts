@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { FakeFinna } from "./emulator/finna.js";
 import { CARD } from "./support/visit.js";
 import { TestServer } from "./support/server.js";
 
@@ -313,6 +314,30 @@ describe("a change", () => {
     const asked = t.finna.requests.length;
     expect(await loans()).toMatchObject({ ok: false, problem: "signed-out" });
     expect(t.finna.requests).toHaveLength(asked);
+  });
+
+  it("isn't sent with a sign-in that began before the yes and ended after it", async () => {
+    t.finna.cards.pop();
+    await t.signIn();
+    const a = await t.vault.prepare({ wish: "reserve", record: "helmet.300", pickup: "Kallio" });
+    if (!a.ok) throw new Error(a.message);
+    // Another account with one card: Finna gives neither card a number of its own
+    const other = new FakeFinna("vaski.finna.fi");
+    other.cards = [other.card("502")];
+    other.shown = "502";
+    let confirmed: ReturnType<typeof t.vault.confirm> | undefined;
+    const { send } = t.finna;
+    t.finna.send = async (r) => {
+      if (new URL(r.url).host !== other.host) return send(r);
+      if (r.body?.includes("processLogin")) {
+        confirmed = t.vault.confirm(a.value.code);
+        await new Promise((done) => setTimeout(done, 20));
+      }
+      return other.send(r);
+    };
+    expect(await t.signIn({ number: "20015550005678", pin: "8765" }, "vaski")).toMatchObject({ ok: true });
+    expect(await confirmed).toMatchObject({ ok: false, problem: "gone" });
+    expect([t.finna.changes, other.changes]).toEqual([[], []]);
   });
 
   it.each(["before", "after"] as const)("whose answer is lost %s it arrived is unknown, and isn't sent again", async (when) => {

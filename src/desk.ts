@@ -85,10 +85,13 @@ export class Desk {
   }
 
   /** Sends a change once. Its code is used up first, whatever happens then. */
-  async confirm(code: string): Promise<Answer<{ change: Change; done: Done }>> {
-    const change = await this.o.vault.takeChange(code);
-    if (!change) return { ok: false, problem: "gone", message: "This confirmation was used already, or is older than 15 minutes. Nothing was sent now." };
-    return this.visit(async (account) => ({ change, done: await account.send(change) }), change.kind === "reserve" ? change.record : undefined);
+  confirm(code: string): Promise<Answer<{ change: Change; done: Done }>> {
+    // Taken in its turn: a sign-in that's under way deletes the changes made with the one before
+    return this.oneByOne(async () => {
+      const change = await this.o.vault.takeChange(code);
+      if (!change) return { ok: false, problem: "gone", message: "This confirmation was used already, is older than 15 minutes, or was made before a new sign-in. Nothing was sent now." };
+      return this.visitNow(async (account) => ({ change, done: await account.send(change) }), change.kind === "reserve" ? change.record : undefined);
+    });
   }
 
   /** Where one title is on the shelf, from its public page: without the person's sign-in. */
@@ -164,24 +167,27 @@ export class Desk {
 
   /** `title` is the record whose own page the question needs, if any */
   private visit<T>(ask: (account: Account) => Promise<T>, title?: string): Promise<Answer<T>> {
-    return this.oneByOne(async () => {
-      const { vault } = this.o;
-      const refused = await this.stopped();
-      if (refused) return refused;
-      const login = await vault.login();
-      if (!login || !Object.keys(login.cookies).length) return { ok: false, problem: "signed-out", message: "Not signed in at the library." };
-      const skip = await vault.refusedCards();
-      if (skip.has(SHOWN)) return { ok: false, problem: "card-refused", message: "The library refused this card's PIN. Correct it on the library's Finna site, then log in again in this server's settings." };
-      const no = (title !== undefined && (await this.noTitle(login.library, title))) || (await this.asked());
-      if (no) return no;
-      const site = this.site(login, (cookies) => vault.keepCookies(login.savedAt, cookies));
-      const account = new Account(site, skip);
-      const answer = await this.answer(site, () => ask(account));
-      for (const card of account.refused) await vault.refuseCard(card.shown ? SHOWN : card.id);
-      // Without the cookies, the next question knows at once that a person has to sign in
-      if ((answer.ok ? account.stopped?.problem : answer.problem) === "signed-out") await vault.keepCookies(login.savedAt, {});
-      return withAddress(answer, login.library, title);
-    });
+    return this.oneByOne(() => this.visitNow(ask, title));
+  }
+
+  /** For what has its turn already */
+  private async visitNow<T>(ask: (account: Account) => Promise<T>, title?: string): Promise<Answer<T>> {
+    const { vault } = this.o;
+    const refused = await this.stopped();
+    if (refused) return refused;
+    const login = await vault.login();
+    if (!login || !Object.keys(login.cookies).length) return { ok: false, problem: "signed-out", message: "Not signed in at the library." };
+    const skip = await vault.refusedCards();
+    if (skip.has(SHOWN)) return { ok: false, problem: "card-refused", message: "The library refused this card's PIN. Correct it on the library's Finna site, then log in again in this server's settings." };
+    const no = (title !== undefined && (await this.noTitle(login.library, title))) || (await this.asked());
+    if (no) return no;
+    const site = this.site(login, (cookies) => vault.keepCookies(login.savedAt, cookies));
+    const account = new Account(site, skip);
+    const answer = await this.answer(site, () => ask(account));
+    for (const card of account.refused) await vault.refuseCard(card.shown ? SHOWN : card.id);
+    // Without the cookies, the next question knows at once that a person has to sign in
+    if ((answer.ok ? account.stopped?.problem : answer.problem) === "signed-out") await vault.keepCookies(login.savedAt, {});
+    return withAddress(answer, login.library, title);
   }
 
   private site(login: Pick<Login, "library" | "language" | "cookies">, keep?: (cookies: Cookies) => Promise<void>): Site {
