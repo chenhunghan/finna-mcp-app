@@ -58,6 +58,7 @@ export interface DeskOptions {
 
 export class Desk {
   private queue: Promise<unknown> = Promise.resolve();
+  private last = { at: -Infinity };
 
   constructor(private o: DeskOptions) {}
 
@@ -192,7 +193,7 @@ export class Desk {
 
   private site(login: Pick<Login, "library" | "language" | "cookies">, keep?: (cookies: Cookies) => Promise<void>): Site {
     const { send, userAgent, wait } = this.o;
-    return new Site({ library: libraryById(login.library)!, language: login.language, cookies: login.cookies, send, userAgent, ...(keep && { keep }), ...(wait && { wait }) });
+    return new Site({ library: libraryById(login.library)!, language: login.language, cookies: login.cookies, send, userAgent, last: this.last, ...(keep && { keep }), ...(wait && { wait }) });
   }
 
   /** Counts one question; an answer when there were too many. */

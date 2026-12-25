@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeFinna } from "./emulator/finna.js";
 import { CARD } from "./support/visit.js";
 import { TestServer } from "./support/server.js";
@@ -7,6 +7,7 @@ let t: TestServer;
 beforeEach(() => {
   t = new TestServer();
 });
+afterEach(() => void vi.useRealTimers());
 const loans = () => t.vault.read({ ask: "loans" });
 
 describe("signing in", () => {
@@ -66,6 +67,26 @@ describe("questions", () => {
     expect(t.finna.atOnce).toBe(1);
     // One permanent login, never used twice: Finna warns the person by email when that happens
     expect(t.finna.warnings).toBe(0);
+  });
+
+  it("asked together leave a second between all requests, also those that sign in and out", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const at: number[] = [];
+    const { send } = t.finna;
+    t.finna.send = async (r) => (at.push(t.finna.clock), send(r));
+    await t.signIn();
+    // The second sign-in also ends the first one at the library
+    await Promise.all([loans(), t.vault.read({ ask: "holds" }), t.vault.shelves("helmet", "helmet.300", "fi"), t.signIn(), t.vault.read({ ask: "fees" }), t.vault.signOut()]);
+    expect(at.length).toBeGreaterThan(15);
+    expect(at.slice(1).filter((time, i) => time - at[i]! < 1)).toEqual([]);
+  });
+
+  it("don't wait when the last one was longer ago", async () => {
+    await t.signIn();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    const from = t.finna.clock;
+    await t.vault.read({ ask: "loans", card: "card …34" });
+    expect([t.finna.requests.length, t.finna.clock - from]).toEqual([1, 0]);
   });
 
   it("go on with the permanent login once the session has ended", async () => {
