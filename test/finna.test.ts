@@ -420,6 +420,21 @@ describe("a page that failed", () => {
     expect(await message(v.account().prepareRenewal({ all: true, card: "Aino" }))).toBe("Finna offers no loan to renew here.");
   });
 
+  it("isn't the only reason to say so: a list may be longer than what's read", async () => {
+    const v = await full();
+    v.finna.pageSize = 1;
+    v.finna.cards[1]!.loans = Array.from({ length: 5 }, (_, i) => ({ item: `x${i}`, record: `helmet.9${i}`, title: `T${i}`, author: "", due: "1.1.2027", renewalsLeft: 1 }));
+    const why = "Only the first 4 pages are read here. The rest can be renewed on the library's own site.";
+    const all = await v.account().prepareRenewal({ all: true });
+    expect(all).toMatchObject({ loans: { length: 6 }, unread: [{ card: "Aino", problem: why }] });
+    expect(await message(v.account().prepareRenewal({ all: true, dueBy: "2026-12-31", card: "Aino" }))).toContain(why);
+    // Loans that are named were on those pages when they were read
+    const [id] = (await v.account().loans("Aino"))[0]!.value!.loans.map((l) => l.id!);
+    v.finna.cards[1]!.loans.shift();
+    v.finna.cards[1]!.loans.push({ ...v.finna.cards[1]!.loans[0]!, item: "x5" });
+    expect(await message(v.account().prepareRenewal({ ids: [id!] }))).toContain("Some of those loans aren't there");
+  });
+
   it("says so when a reservation is looked for, not that it's gone, and sends nothing", async () => {
     const v = await full();
     const { id } = (await v.account().holds("Aino"))[0]!.value![0]!;

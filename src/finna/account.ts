@@ -109,7 +109,7 @@ export class Account {
     const found: Extract<Change, { kind: "renew" }>["loans"] = [];
     const wanted = "ids" in which ? (c: Card) => which.ids.some((id) => onCard(id, c.id)) : which.card;
     const cards = await this.eachCard(LOANS, wanted, async (page, on) => {
-      const { pages, problem } = await this.loansFrom(page, on);
+      const { pages, more, problem = more && "all" in which ? `Only the first ${MAX_PAGES} pages are read here. The rest can be renewed on the library's own site.` : undefined } = await this.loansFrom(page, on);
       return { value: pages.flatMap((p) => p.loans), ...(problem && { problem }) };
     });
     for (const { card, value = [] } of cards) {
