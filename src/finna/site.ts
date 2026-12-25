@@ -73,6 +73,8 @@ export class Site {
   waited = false;
   /** The last answer only said that it's too soon, which refuses the page and not us */
   onlyTooSoon = false;
+  /** Where Cloudflare took the last request, when the site is behind it: "HEL" is Helsinki */
+  private through: string | undefined;
 
   constructor(private o: SiteOptions) {
     this.library = o.library;
@@ -107,8 +109,12 @@ export class Site {
     throw new FinnaError("unexpected", `${hostOf(this.library)} kept leading to other pages.`);
   }
 
+  private get where(): string {
+    return this.through ? ` The request reached it through Cloudflare's data center ${this.through}${this.through === "HEL" ? " (Helsinki)" : ""}.` : "";
+  }
+
   private stopped(why: string, says = ""): FinnaError {
-    this.refusal = new FinnaError("stopped", `${hostOf(this.library)} ${why}.${says} This server won't try to get around it and asks nothing more there for an hour. Use the library's own site.`);
+    this.refusal = new FinnaError("stopped", `${hostOf(this.library)} ${why}.${says}${this.where} This server won't try to get around it and asks nothing more there for an hour. Use the library's own site.`);
     return this.refusal;
   }
 
@@ -149,7 +155,7 @@ export class Site {
     if (!says || !page.url.pathname.startsWith("/Record/")) return this.stopped("refused this server", says);
     this.refusal = new FinnaError(
       "title-refused",
-      `${hostOf(this.library)} refused this server a title's page.${says} This server won't try to get around it and asks for no title's page for an hour, so it can't reserve or look at shelves: the user can, on the library's own site. Loans, renewals and existing reservations aren't affected.`,
+      `${hostOf(this.library)} refused this server a title's page.${says}${this.where} This server won't try to get around it and asks for no title's page for an hour, so it can't reserve or look at shelves: the user can, on the library's own site. Loans, renewals and existing reservations aren't affected.`,
     );
     return this.refusal;
   }
@@ -186,6 +192,7 @@ export class Site {
       .finally(() => {
         if (this.o.last) this.o.last.at = Date.now();
       });
+    this.through = /-([A-Z]{3})$/.exec(reply.headers.get("cf-ray") ?? "")?.[1];
     await this.take(reply.setCookies);
     if (reply.headers.get("cf-mitigated")) throw this.stopped("asks for a browser");
     if (reply.status === 429) throw this.stopped("says there were too many requests");

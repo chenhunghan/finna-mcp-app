@@ -44,6 +44,12 @@ are written for parents, in English and Finnish: change both.
      still fails and we hold the login, it's ended at Finna.
   5. Nothing makes a session look older: no pages opened ahead of time, no
      keeping it alive, the same `User-Agent`.
+- On Cloudflare, requests to the library leave from the Worker's `fetch`
+  handler, which `placement` runs in Finland; it doesn't apply to Durable
+  Objects. The object decides what is asked and when, and hands each exchange
+  back (`src/relay.ts`). Every call that may ask the library's site goes through
+  `visit()` there. It's where the users are, not a way around a refusal: that
+  still stops everything for an hour.
 - Don't build a reservation's address by hand: it comes from the title's page.
 - Don't write anywhere that this use is allowed.
 - A change is prepared first, which sends nothing, and sent once by
@@ -129,6 +135,11 @@ check is about titles, not about who asks: loans, reservations, fees and history
 look theirs up too, also in the answer to the login. The tab with the shelves
 writes no session (`AbstractRecord.php`, `ajaxtabAction`), so the title's page is
 opened before it. The open API is exempt, but has no field for shelves.
+
+Seen on a server on Cloudflare in December 2026: the first question about loans
+was answered with Cloudflare's browser check (`cf-mitigated`). Its request left
+from somewhere in the EU, nobody knows where. Since then a refusal says which of
+Cloudflare's data centers took the request. Whether Finland helps isn't known.
 
 Nobody has seen the waiting work yet. The probe reports it: the seconds asked
 for, and whether the page came after them.

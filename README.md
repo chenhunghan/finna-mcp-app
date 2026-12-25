@@ -25,7 +25,7 @@ This is how it behaves, so that it stays close to one person using their own acc
 - **It says what it is:** each request names finna-mcp-app and its version, and nothing about you.
 - **It changes something only after two steps.** The first shows what would change. The second does it, once.
 - **It waits when Finna asks it to.** Finna can answer a new visit with, for example, "This action can only be performed after 10 seconds." Then it waits that long, at most half a minute, and asks for the same page once more. It never sends a login or a change again.
-- **If the site refuses it in any other way, limits it or asks for a captcha, it stops for an hour** and says so. It never tries to get around that. If only a book's own page is refused, your loans can still be read.
+- **If the site refuses it in any other way, limits it or asks for a captcha, it stops for an hour** and says so, with the place its request went through if it's known. It never tries to get around that. If only a book's own page is refused, your loans can still be read.
 
 Searching the catalogue is separate. It uses Finna's [open interface](https://www.kiwi.fi/spaces/Finna/pages/51842373), which anyone may use, and works without logging in.
 

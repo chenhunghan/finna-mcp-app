@@ -9,7 +9,7 @@ import type { Language } from "./catalogue/libraries.js";
 import { randomKeyHex } from "./crypto.js";
 import { Desk, type Answer, type Answers, type Question, type Wish } from "./desk.js";
 import { encryptionKey, type Env } from "./env.js";
-import { fetchOnce } from "./fetch-once.js";
+import { relayed, through, type Relay } from "./relay.js";
 import { Vault, type SignInStep, type SignInTransaction, type Stopped } from "./vault.js";
 
 /** Says what it is, and nothing about whose it is */
@@ -22,7 +22,7 @@ export class FinnaVault extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.vault = new Vault(ctx.storage, { pin: env.OWNER_PIN, encryptionKey: () => encryptionKey(env) });
-    this.desk = new Desk({ vault: this.vault, send: env.LOCAL?.send ?? fetchOnce, userAgent: USER_AGENT });
+    this.desk = new Desk({ vault: this.vault, send: env.LOCAL?.send ?? relayed, userAgent: USER_AGENT });
   }
 
   /** Only called on the "keyring" instance. */
@@ -36,24 +36,24 @@ export class FinnaVault extends DurableObject<Env> {
     return key;
   }
 
-  read(question: Question): Promise<Answer<Answers[Question["ask"]]>> {
-    return this.desk.read(question);
+  read(question: Question, relay?: Relay): Promise<Answer<Answers[Question["ask"]]>> {
+    return through(relay, () => this.desk.read(question));
   }
-  prepare(wish: Wish) {
-    return this.desk.prepare(wish);
+  prepare(wish: Wish, relay?: Relay) {
+    return through(relay, () => this.desk.prepare(wish));
   }
-  confirm(code: string) {
-    return this.desk.confirm(code);
+  confirm(code: string, relay?: Relay) {
+    return through(relay, () => this.desk.confirm(code));
   }
   /** While an update is under way, a page of the version before gives no `typedFor`: then nothing is sent */
-  signIn(tx: string, tries: number, language: Language, card: { number: string; pin: string }, typedFor: string) {
-    return this.desk.signIn(tx, tries, language, card, typedFor);
+  signIn(tx: string, tries: number, language: Language, card: { number: string; pin: string }, typedFor: string, relay?: Relay) {
+    return through(relay, () => this.desk.signIn(tx, tries, language, card, typedFor));
   }
-  shelves(library: string | undefined, record: string, language: Language) {
-    return this.desk.shelves(library, record, language);
+  shelves(library: string | undefined, record: string, language: Language, relay?: Relay) {
+    return through(relay, () => this.desk.shelves(library, record, language));
   }
-  signOut() {
-    return this.desk.signOut();
+  signOut(relay?: Relay) {
+    return through(relay, () => this.desk.signOut());
   }
 
   checkPin(input: string, client: string) {
