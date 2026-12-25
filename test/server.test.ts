@@ -217,6 +217,22 @@ describe("the tools", () => {
     `);
   });
 
+  it("say what was renewed when the next card can't be opened", async () => {
+    const renew = await app.say("library_renew");
+    const { send } = t.finna;
+    t.finna.send = async (r) => {
+      if (r.url.includes("cardID=502")) t.finna.refuses = { status: 503 };
+      return send(r);
+    };
+    expect(await app.say("library_confirm", { code: codeIn(renew) })).toMatchInlineSnapshot(`
+      "Renewed 2 of 4.
+      OK | Metsän hiljaisuus (card …34) | now due 2027-01-25 Mon
+      OK | Leivän aika & muut (card …34) | now due 2027-01-25 Mon
+      NOT DONE | Lohikäärmeen koulu (Aino) | due 2026-12-29 Tue | Not sent. helmet.finna.fi doesn't work right now (503).
+      NOT DONE | Dinosaurukset (Aino) | due 2027-01-05 Tue | Not sent. helmet.finna.fi doesn't work right now (503)."
+    `);
+  });
+
   it("give the library's words when its system fails during a change", async () => {
     const id = idIn(await app.say("library_reservations"), "Avaruuden kissat");
     const cancel = await app.say("library_cancel_reservation", { id });

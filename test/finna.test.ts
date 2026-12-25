@@ -599,6 +599,45 @@ describe("a change", () => {
     expect(v.finna.requests.at(-1)!.method).toBe("POST");
   });
 
+  it.each([
+    ["no answer", "helmet.finna.fi doesn't answer."],
+    ["a server error", "helmet.finna.fi doesn't work right now (503)."],
+    ["a limit", "helmet.finna.fi says there were too many requests."],
+    ["the sign-in's end", "Finna needs a new sign-in."],
+  ])("that went through on one card is told, whatever keeps the last one from being opened: %s", async (how, why) => {
+    const finna = new FakeFinna();
+    finna.cards.push({ id: "503", number: "20015550009012", pin: "1212", name: "Olli", loans: [{ item: "i-6", record: "helmet.131", title: "Junat", author: "", due: "28.12.2026", renewalsLeft: 1 }], holds: [], fees: [], history: [] });
+    const v = await signedIn(finna);
+    const change = await v.account().prepareRenewal({ all: true });
+    finna.card("502").savedPin = "old";
+    const sent: string[] = [];
+    const { send } = finna;
+    finna.send = async (r) => {
+      sent.push(new URL(r.url).search);
+      if (r.url.includes("cardID=503")) {
+        if (how === "no answer") throw new Error("The connection broke");
+        if (how === "a server error") finna.refuses = { status: 503 };
+        if (how === "a limit") finna.refuses = { status: 429 };
+        if (how === "the sign-in's end") {
+          finna.endSessions();
+          finna.permanent.clear();
+        }
+      }
+      return send(r);
+    };
+    const { results } = await v.account().send(change);
+    expect(finna.changes).toEqual(["renew i-1", "renew i-2"]);
+    expect(results.map((r) => [r.title, r.ok, r.why])).toEqual([
+      ["Metsän hiljaisuus", true, undefined],
+      ["Leivän aika & muut", true, undefined],
+      // Each for its own card's reason
+      ["Lohikäärmeen koulu", false, expect.stringContaining("this card's PIN")],
+      ["Dinosaurukset", false, expect.stringContaining("this card's PIN")],
+      ["Junat", false, expect.stringContaining(`Not sent. ${why}`)],
+    ]);
+    expect(sent.at(-1)).toBe("?cardID=503");
+  });
+
   it("is reported as it went when the library refuses", async () => {
     const v = await signedIn();
     const holds = (await v.account().holds("Aino"))[0]!.value!;

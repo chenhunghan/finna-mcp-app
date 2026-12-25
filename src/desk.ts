@@ -179,7 +179,7 @@ export class Desk {
       const answer = await this.answer(site, () => ask(account));
       for (const card of account.refused) await vault.refuseCard(card.shown ? SHOWN : card.id);
       // Without the cookies, the next question knows at once that a person has to sign in
-      if (!answer.ok && answer.problem === "signed-out") await vault.keepCookies(login.savedAt, {});
+      if ((answer.ok ? account.stopped?.problem : answer.problem) === "signed-out") await vault.keepCookies(login.savedAt, {});
       return withAddress(answer, login.library, title);
     });
   }

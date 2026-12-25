@@ -63,6 +63,8 @@ export class Account {
   private now: Card | undefined;
   /** Cards whose saved PIN the library refused during this visit. Asking again could lock the card. */
   readonly refused: { id: string; shown: boolean }[] = [];
+  /** Why the rest of a change wasn't sent, when some of it was */
+  stopped: FinnaError | undefined;
 
   constructor(
     private site: Site,
@@ -169,7 +171,8 @@ export class Account {
     const left = new Map(change.loans.map((l) => [l.id, l]));
     /** After a change whose result wasn't seen, nothing more is sent */
     let halted = false;
-    const cards = await this.eachCard(LOANS, (c) => change.loans.some((l) => onCard(l.id, c.id)), async (first, card) => {
+    const cards = new Map<string, OnCard<unknown>>();
+    await this.eachCard(LOANS, (c) => change.loans.some((l) => onCard(l.id, c.id)), async (first, card) => {
       const { pages, problem } = await this.loansFrom(first, card);
       for (const { page, loans } of pages) {
         const mine = loans.filter((l) => l.id && left.get(l.id)?.title === l.title);
@@ -187,10 +190,20 @@ export class Account {
         results.push(...outcomes);
       }
       return problem ? { problem } : {};
-    }, () => halted);
+    }, () => halted, cards).catch((err: unknown) => {
+      // What the library has answered is told, whatever keeps the rest from being sent
+      if (!results.length) throw err;
+      this.stopped = err instanceof FinnaError ? err : new FinnaError("offline", "The library's site couldn't be reached.");
+    });
     for (const l of left.values()) {
-      const problem = cards.find((c) => c.card === l.card)?.problem;
-      const why = halted ? "Not sent, because the answer to an earlier one wasn't seen." : problem ? `Not sent, because the loans couldn't be read. ${problem}` : "Not sent: it isn't among the loans that can be renewed any more.";
+      const read = [...cards.values()].find((c) => c.card === l.card);
+      const why = halted
+        ? "Not sent, because the answer to an earlier one wasn't seen."
+        : read?.problem
+          ? `Not sent, because the loans couldn't be read. ${read.problem}`
+          : this.stopped && !read
+            ? `Not sent. ${this.stopped.message}`
+            : "Not sent: it isn't among the loans that can be renewed any more.";
       results.push({ title: l.title, card: l.card, ok: false, due: l.due, why });
     }
     return { results };
@@ -280,14 +293,16 @@ export class Account {
     return { pages, more: next !== undefined, ...(problem && { problem }) };
   }
 
-  /** Opens `path` on one card after another; `which` is a card's name, or says which ones to open. */
-  private async eachCard<T>(path: string, which: string | ((card: Card) => boolean) | undefined, read: (page: Page, card: Card) => Promise<Read<T>>, halted = () => false): Promise<OnCard<T>[]> {
+  /**
+   * Opens `path` on one card after another; `which` is a card's name, or says which
+   * ones to open. `results` has the cards done so far, also when it then fails.
+   */
+  private async eachCard<T>(path: string, which: string | ((card: Card) => boolean) | undefined, read: (page: Page, card: Card) => Promise<Read<T>>, halted = () => false, results = new Map<string, OnCard<T>>()): Promise<OnCard<T>[]> {
     return this.restoring(async () => {
       const { page: first, cards } = await this.arrive(path);
       const wanted = typeof which === "function" ? cards.filter(which) : which === undefined ? cards : [cardNamed(cards, which)];
       // The card that's shown already first: it needs no change
       const order = [...wanted].sort((a, b) => Number(b.id === this.now?.id) - Number(a.id === this.now?.id));
-      const results = new Map<string, OnCard<T>>();
       for (const card of order) {
         if (halted()) break;
         try {

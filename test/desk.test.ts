@@ -298,6 +298,23 @@ describe("a change", () => {
     expect(await t.vault.confirm("nosuchcode")).toMatchObject({ problem: "gone" });
   });
 
+  it("that got only as far as the sign-in lasted leaves nothing to try the next question with", async () => {
+    await t.signIn();
+    const { code } = await renewal();
+    const { send } = t.finna;
+    t.finna.send = async (r) => {
+      if (r.url.includes("cardID=502")) {
+        t.finna.endSessions();
+        t.finna.permanent.clear();
+      }
+      return send(r);
+    };
+    expect(await t.vault.confirm(code)).toMatchObject({ ok: true, value: { done: { results: [{ ok: true }, { ok: true }, { ok: false }, { ok: false }] } } });
+    const asked = t.finna.requests.length;
+    expect(await loans()).toMatchObject({ ok: false, problem: "signed-out" });
+    expect(t.finna.requests).toHaveLength(asked);
+  });
+
   it.each(["before", "after"] as const)("whose answer is lost %s it arrived is unknown, and isn't sent again", async (when) => {
     await t.signIn();
     const a = await t.vault.prepare({ wish: "reserve", record: "helmet.300", pickup: "Kallio", card: "Aino" });
