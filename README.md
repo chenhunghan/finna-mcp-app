@@ -2,7 +2,7 @@
 
 [Suomeksi](README.fi.md)
 
-Ask your AI assistant about your family's library books: *"Which of our books are due this week?"*, *"Renew everything"*, *"Is anything ready to pick up?"*, *"Does our library have anything about volcanoes?"*. finna-mcp-app is a free MCP server that connects assistants such as Claude, ChatGPT and Muse to your own library account at Helmet, Vaski, Heili and [the other public libraries](src/catalogue/libraries.json) that use Finna. You run it yourself, in your own free Cloudflare account or on your own computer.
+Ask your AI assistant about your family's library books: *"Which of our books are due this week?"*, *"Renew everything"*, *"Is anything ready to pick up?"*, *"Does our library have anything about volcanoes?"*. finna-mcp-app is a free MCP server that connects assistants such as Claude, ChatGPT and Muse to your own library account at Helmet, Vaski, Heili and [the other public libraries](src/catalogue/libraries.json) that use Finna. You run it yourself, in your own free Cloudflare account or on your own computer. [The children's cards too](#your-childrens-cards-and-reminders), with a reminder before books are due.
 
 > **Unofficial.** It isn't made by, connected to or approved by Finna, the National Library of Finland or any library.
 
@@ -29,6 +29,26 @@ This is how it behaves, so that it stays close to one person using their own acc
 
 Searching the catalogue is separate. It uses Finna's [open interface](https://www.kiwi.fi/spaces/Finna/pages/51842373), which anyone may use, and works without logging in.
 
+## Your children's cards and reminders
+
+One login can show the whole family's cards. You don't need a login for each child.
+
+1. Log in to your library's Finna site with your own card, for example at [helmet.finna.fi](https://helmet.finna.fi).
+2. Open **Library Cards** there, and add each child's card with its number and PIN.
+3. Give each card the child's name. Your assistant uses those names.
+
+That's all: your assistant finds the new cards the next time it looks. Then ask, for example, *"What does Anna have on loan?"* or *"Renew everything on Anna's card"*.
+
+**Reminders before the due date.** This program sends nothing by itself, so set up a routine in your assistant, if yours has them. For example:
+
+```text
+Every day at 17:00, look at all our library cards. Tell me which loans are due within 3 days, which reservations are ready, and any fees. Offer to renew what can be renewed. If a card couldn't be read, say so.
+```
+
+Once a day is enough. A routine is closer to the automated use that [Finna's terms](#read-this-first-finnas-terms) forbid than a question is, so it's your decision.
+
+Several cards on one account haven't been tried with a real library yet. Compare the first answer with your library's own site, and keep the library's own reminders on.
+
 ## What it can do
 
 | You ask about | It uses |
@@ -45,8 +65,6 @@ Searching the catalogue is separate. It uses Finna's [open interface](https://ww
 A renewal, reservation or cancellation is only sent by `library_confirm`, with a code that works once. Your assistant should ask you before that. The server can't check that it did, so don't set `library_confirm` to "always allow" in your assistant.
 
 It can't pay fees, or change your PIN, address or messages. Use your library's own site for those.
-
-**The whole family.** Add the children's cards to your own account on your library's Finna site, under library cards. One login then shows them all, by the names you gave them there.
 
 ### What has been tried
 
