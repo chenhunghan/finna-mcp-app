@@ -353,6 +353,9 @@ describe("what the assistant is told", () => {
       expect(text).toContain("Finna's terms forbid automated methods");
       expect(text).toMatch(/yes[^.]*, also in a routine/);
     }
+    // The server gives the list of tools: one in the guide misses what an update adds, and so does an allow-list
+    expect(tools.filter(({ name }) => guide.includes(name))).toEqual([]);
+    expect(guide).not.toMatch(/allow-?list|\ballow\s+(?:these|it|them|all|the)\b|allowed for good/i);
     for (const text of [app.getInstructions()!, guide, JSON.stringify(tools)]) expect(text.replace(/\s+/g, " ")).not.toMatch(/just asked|only when (the user|asked)|never (put|in)[^.]*routine|no routines|ahead of time/i);
   });
 

@@ -27,12 +27,14 @@ card once, on the server's own pages. Never ask for any of these in chat.
 
 ## Tools
 
-List the tools and allow the read-only ones. \`library_renew\`,
-\`library_reserve\`, \`library_cancel_reservation\` and \`library_change_pickup\`
-only look up what would change, and give a code.
+Ask the server for its tools: this file doesn't name them, because updates add
+and change them. Each tool's description and annotations say what it does and
+whether it only reads.
 
-Never allow \`library_confirm\` without asking: it makes the change. Ask the
-user each time, about exactly the change that the code is for.
+Renewing, reserving, cancelling a reservation and changing its pickup place
+take two steps. The first only looks up what would change, and gives a code.
+The second makes the change: ask the user before it each time, about exactly
+the change that the code is for.
 
 ## Be proactive
 
@@ -60,7 +62,7 @@ sign in, tell them once and pause the routine until they've dealt with it.
 
 ## Verify
 
-Run \`library_account\` and tell the user in a sentence what you found. Then offer
+Look at the library account and tell the user in a sentence what you found. Then offer
 one routine, such as: every morning, what's due in the next three days and
 what's ready to pick up.
 `;
