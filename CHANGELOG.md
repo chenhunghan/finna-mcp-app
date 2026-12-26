@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.3](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.4.2...finna-mcp-app-v0.4.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* **muse:** leave the list of tools to the server ([#23](https://github.com/chenhunghan/finna-mcp-app/issues/23)) ([6a25118](https://github.com/chenhunghan/finna-mcp-app/commit/6a25118bab0d2784c1ea578301b0a22cb87ebb39))
+
 ## [0.4.2](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.4.1...finna-mcp-app-v0.4.2) (2026-12-25)
 
 
