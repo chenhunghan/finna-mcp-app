@@ -145,6 +145,7 @@ describe("one title", () => {
     [["9510000001 9789510000001", "osa 2 951 0 00000 1"], ["9510000001", "9789510000001", "951 0 00000 1"], []],
     [["978\u2013951\u20130\u201300000\u20131"], ["978\u2013951\u20130\u201300000\u20131"], []],
     // What has a number that isn't one, or not in a way that's known
+    [["978 9510000001", "978 951-0-00000-1"], ["978 9510000001", "978 951-0-00000-1"], []],
     [["9 7 8 9 5 1 0 0 0 0 0 0 1"], [], ["ISBN"]],
     [["978-951-0-00000-1", "951-0-1234-5 (virheellinen)"], ["978-951-0-00000-1"], ["ISBN"]],
     [["kovakantinen", "osa 2, 2024"], [], []],
@@ -287,7 +288,7 @@ describe("in a server of its own, without a sign-in", () => {
       Summary: Kissa lähtee kuuhun. Se ei palaa yksin.
       COULDN'T BE READ, or not all of it: ISBN. Its page has it.
       Helmet-kirjastot has it, by the catalogue in: Espoo, Pasila, Oodi.
-      2 others have this edition: Vaski-kirjastot, Oulun yliopisto. Finna can miss some: to be sure of one library, search in it.
+      2 others have this edition: Vaski-kirjastot, Oulun yliopisto. Finna can miss some: to be sure of one that library_search has in its list, search in it.
       Its page: https://helmet.finna.fi/Record/helmet.300
       Whether a copy is on the shelf now isn't known here: its page says it.
       Source: Finna.fi, Helmet-kirjastot."

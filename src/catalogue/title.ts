@@ -92,7 +92,7 @@ function titleIn(raw: unknown): Title {
 }
 
 /** With hyphens, with spaces between its four or five parts, or with nothing between them */
-const ISBN = /(?<![\d\p{Pd}])(?:[\d\p{Pd}]{9,16}[\dXx]|(?:97[89] )?\d{1,5} \d{1,7} \d{1,7} [\dXx])(?![\d\p{Pd}])/gu;
+const ISBN = /(?<![\d\p{Pd}])(?:97[89] )?(?:[\d\p{Pd}]{9,16}[\dXx]|\d{1,5} \d{1,7} \d{1,7} [\dXx])(?![\d\p{Pd}])/gu;
 /** Some are followed by what kind of a cover it is, and some are only that. Undefined when there's a number, and not one that can be read */
 function isbnsIn(raw: unknown): string[] | undefined {
   const text = textOf(raw);

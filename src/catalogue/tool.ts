@@ -200,7 +200,7 @@ function described(t: Title, others: string[] | string, shelf: string): string {
     typeof others === "string"
       ? `Which other libraries have it couldn't be looked up. ${others}`
       : rest.length
-        ? `${rest.length} other${rest.length === 1 ? " has" : "s have"} this edition: ${some(rest)}. Finna can miss some: to be sure of one library, search in it.`
+        ? `${rest.length} other${rest.length === 1 ? " has" : "s have"} this edition: ${some(rest)}. Finna can miss some: to be sure of one that library_search has in its list, search in it.`
         : "Finna joins no other library's record with this one. Another library can still have it, or another edition: library_search finds those.",
     `Its page: ${t.address}`,
     shelf,
