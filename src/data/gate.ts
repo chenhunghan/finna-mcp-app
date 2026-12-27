@@ -52,6 +52,12 @@ interface Failure {
   isSure?: boolean;
 }
 
+const SILENT = "didn't answer this question";
+/** What can be said of a question when its time is over before all of it is known. Nothing until it's sent */
+interface SoFar {
+  far?: Tell;
+}
+
 export class Gate {
   private kept: Kept;
   private send: Send;
@@ -74,7 +80,8 @@ export class Gate {
   async ask(source: Source, url: string, isUsable: IsUsable, caller = "", since = this.kept.now()): Promise<Answer> {
     // The address has the words that somebody looks for
     const name = createHash("sha256").update(`${caller} ${url}`).digest("base64url");
-    return this.known(name) ?? this.turn(source, since, async () => this.known(name) ?? this.fresh(source, name, url, isUsable, since));
+    const so: SoFar = {};
+    return this.known(name) ?? this.turn(source, since, so, async () => this.known(name) ?? this.fresh(source, name, url, isUsable, since, so));
   }
 
   /** What came of the same question of the same caller a while ago */
@@ -98,12 +105,12 @@ export class Gate {
    * for as long as an answer to one that was asked in time can take. A question that
    * has taken too long already doesn't begin to wait.
    */
-  private async turn<T>(source: Source, since: number, run: () => Promise<T>): Promise<T> {
+  private async turn<T>(source: Source, since: number, so: SoFar, run: () => Promise<T>): Promise<T> {
     const taken = this.kept.now() - since;
     if (taken >= PATIENCE) throw this.late(source);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(this.late(source)), PATIENCE + LIMITS.ms - taken);
+      timer = setTimeout(() => reject(so.far ?? this.late(source)), PATIENCE + LIMITS.ms - taken);
     });
     try {
       return await Promise.race([this.alone(source.id, run), late]);
@@ -118,25 +125,29 @@ export class Gate {
     return away && new Tell(away.why);
   }
 
-  private async fresh(source: Source, name: string, url: string, isUsable: IsUsable, since: number): Promise<Answer> {
+  private async fresh(source: Source, name: string, url: string, isUsable: IsUsable, since: number, so: SoFar): Promise<Answer> {
     const away = this.away(source);
     if (away) throw away;
     if (this.kept.now() - since >= PATIENCE) throw this.late(source);
     const allowed = this.count(source);
     if (!allowed.ok) throw new Tell(`${source.name} has been asked ${source.most} times in the last hour, the most this server does. It can go on after ${this.after(allowed.waitMs)}.`);
+    so.far = this.unsure(source, SILENT);
     const got = await this.request(source, url);
     if ("status" in got) {
       this.remember(name, got, isUsable(got) ? FRESH : AWAY);
       return got;
     }
-    const isWhole = got.isSure || !(await this.answersOthers(source));
+    const unsure = (so.far = this.unsure(source, got.what));
+    const answersOthers = !got.isSure && (await this.answersOthers(source));
     // When this question can go on isn't said: that would tell when somebody asked it
-    const why = `${source.name} ${got.what}${isWhole ? `. It's asked again after ${this.after(got.ms)}` : ", but it answers others. Try other words, or the same again later"}.`;
-    if (isWhole) this.kept.put(`away ${source.id}`, { why }, got.ms);
-    const tell = new Tell(why);
+    const why = `${source.name} ${got.what}${answersOthers ? ", but it answers others. Try other words, or the same again later" : `. It's asked again after ${this.after(got.ms)}`}.`;
+    if (answersOthers === false) this.kept.put(`away ${source.id}`, { why }, got.ms);
+    const tell = answersOthers === undefined ? unsure : new Tell(why);
     this.remember(name, tell, got.ms);
     throw tell;
   }
+
+  private unsure = ({ name }: Source, what: string): Tell => new Tell(`${name} ${what}. Whether it answers others couldn't be checked now. Try other words, or the same again later.`);
 
   /** What came back, or why nothing did that says something about the question */
   private async request(source: Source, url: string): Promise<Answer | Failure> {
@@ -145,19 +156,19 @@ export class Gate {
       answer = await this.send(url, { ...LIMITS, again: () => this.count(source).ok });
     } catch (err) {
       if (!(err instanceof NoAnswer)) throw err;
-      return { what: "didn't answer this question", ms: AWAY };
+      return { what: SILENT, ms: AWAY };
     }
     const pause = pauseOf(answer, this.kept.now());
     if (pause !== undefined) return { what: "turned this question away", ms: pause, isSure: answer.status === 429 };
     return answer.status < 500 ? answer : { what: `answered this question with an error (${answer.status})`, ms: AWAY };
   }
-  /** Counts as a request like any other. Without room for one more, nobody can tell, and then nothing is closed */
-  private async answersOthers(source: Source): Promise<boolean> {
+  /** Counts as a request like any other. Undefined without room for one more: nobody can tell then, so nothing is closed */
+  private async answersOthers(source: Source): Promise<boolean | undefined> {
     try {
-      return !this.count(source).ok || "status" in (await this.request(source, source.plain));
+      return this.count(source).ok ? "status" in (await this.request(source, source.plain)) : undefined;
     } catch (err) {
       // This caller's share is used up
-      if (err instanceof Tell) return true;
+      if (err instanceof Tell) return undefined;
       throw err;
     }
   }

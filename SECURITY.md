@@ -122,9 +122,10 @@ your own copy, and no setting opens yours. What's different there:
   nothing about words or answers to bring back.
 - **After a failure Finna is left alone.** It's asked once more, for something with
   nobody's words in it, to see whether the failure came from the words. If it did,
-  only that question rests: for 2 minutes, or an hour when it was refused. If not,
-  all of Finna rests for that long, and after 429 at once, for 15 minutes. When
-  Finna asks for longer, it's longer, up to a day.
+  or if there's no request left to find that out, only that question rests: for 2
+  minutes, or an hour when it was refused. If not, all of Finna rests for that long,
+  and after 429 at once, for 15 minutes. When Finna asks for longer, it's longer, up
+  to a day.
 - **The counts of requests begin anew when its object ends,** which Cloudflare does
   after some seconds without a request, and at each deployment. The counts of what
   Finna was asked don't.

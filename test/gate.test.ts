@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import about from "../public.json" with { type: "json" };
 import { AWAY, FRESH, Gate, HOUR, LIMITS, MEMORY, PATIENCE } from "../src/data/gate.ts";
+import { pauseOf } from "../src/data/send.ts";
 import { KEPT, SOURCES } from "../src/public/own.ts";
 import { groupOf, turns } from "../src/public/sharing.ts";
 import type { Heard, Instead } from "./emulator/hosts.ts";
@@ -28,7 +29,7 @@ async function timed<T>(asked: Promise<T>): Promise<T & { after: number }> {
   for (let i = 0; after < 0 && i < 1_200; i++) await vi.advanceTimersByTimeAsync(i < 5 ? 0 : 100);
   return { ...(await asked), after };
 }
-/** One that takes no time */
+/** One that's answered at once */
 const now = async (at: ReturnType<typeof program>, question: readonly [string, Record<string, unknown>], from?: string) => (await timed(at.ask(...question, from))).text;
 
 describe("when Finna is slow or silent", () => {
@@ -87,12 +88,36 @@ describe("when Finna is slow or silent", () => {
 describe("the queue", () => {
   test("a question whose turn doesn't come in 40 seconds hears so, whatever holds up the queue", async () => {
     const at = program();
-    at.hosts.instead = ({ path }) => wait(path.includes("hidas") ? 12 * SECOND : 1_000 * SECOND);
-    const all = ["hidas 1", "hidas 2", "hiljaa", "kissa"].map((text, i) => timed(at.ask(...search(text), `192.0.2.${i}`)));
-    // The third one begins after 24 seconds, gets no answer in 15, and then it's found out that nobody does
-    const after = (await Promise.all(all)).map((answer) => Math.round(answer.after));
-    expect(after).toEqual([12, 24, 40, 40]);
+    at.hosts.instead = ({ path }) => wait(path.includes("hidas") ? 11 * SECOND : 1_000 * SECOND);
+    const all = await Promise.all(["hidas 1", "hidas 2", "hiljaa", "kissa"].map((text, i) => timed(at.ask(...search(text), `192.0.2.${i}`))));
+    // The third one begins after 22 seconds, gets no answer in 15, and then there's no time to find out whether others get one
+    expect(all.map(({ after }) => after)).toEqual([11, 22, 40, 40].map((after) => expect.closeTo(after, 0)));
     expect(at.hosts.heard).toHaveLength(4);
+    // Each hears what's true of its own question
+    expect(all[2]!.text).toBe("Finna didn't answer this question. Whether it answers others couldn't be checked now. Try other words, or the same again later.");
+    expect(all[3]!.text).toBe("Finna wasn't asked, because the answers before took too long. Ask again in a minute.");
+  });
+
+  test("a question whose no came late hears of the no, and not that it wasn't asked", async () => {
+    const at = program();
+    at.hosts.instead = async (heard) => (await wait(heard.path.includes("hidas") ? 12 * SECOND : isPlain(heard) ? 14 * SECOND : 13 * SECOND), heard.path.includes("koira") ? { status: 403 } : undefined);
+    const all = ["hidas 1", "hidas 2", "koira"].map((text, i) => timed(at.ask(...search(text), `192.0.2.${i}`)));
+    const { text, after } = (await Promise.all(all))[2]!;
+    expect(after).toBeCloseTo(40, 0);
+    expect(text).toBe("Finna turned this question away. Whether it answers others couldn't be checked now. Try other words, or the same again later.");
+    // The check goes on without it, and the same question gets what it has found out
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    expect(await now(at, search("koira"), "192.0.2.2")).toContain("but it answers others");
+  });
+
+  test("one that has waited too long hears that Finna is closed, when that's why", async () => {
+    const gate = new Gate(memory().kept, async () => ({ status: 429, headers: {}, body: "" }), turns());
+    const ask = (url: string, since: number) => timed(gate.ask(SOURCES[0]!, url, () => true, "", since).then(() => ({ text: "answered" }), (err: Error) => ({ text: err.message })));
+    const long = () => Date.now() - PATIENCE;
+    expect((await ask("a", long())).text).toContain("wasn't asked");
+    const closed = "Finna turned this question away. It's asked again after 08:15.";
+    expect((await ask("b", Date.now())).text).toBe(closed);
+    expect(await ask("c", long())).toEqual({ text: closed, after: 0 });
   });
 
   test("the same question of one caller is asked once, also twice at the same time, and a known answer waits for nobody", async () => {
@@ -121,13 +146,13 @@ describe("a failure", () => {
     // However often somebody tries
     for (let i = 0; i < 5; i++) expect(await now(at, search(`koira ${i}`))).toBe(`Finna ${what}, but it answers others. Try other words, or the same again later.`);
     expect(at.hosts.heard).toHaveLength(10);
-    vi.setSystemTime(Date.now() + ms - 1);
-    expect(await now(at, search("koira 0"))).toContain("the same again later");
+    vi.setSystemTime(Date.now() + ms - SECOND);
+    expect(await now(at, search("koira 4"))).toContain("the same again later");
     expect(at.hosts.heard).toHaveLength(10);
     expect(await now(at, search("kissa"), "198.51.100.7")).toContain("helmet.300");
-    vi.setSystemTime(Date.now() + 1);
+    vi.setSystemTime(Date.now() + SECOND);
     at.hosts.instead = () => undefined;
-    expect(await now(at, search("koira 0"))).toContain("Nothing found");
+    expect(await now(at, search("koira 4"))).toContain("Nothing found");
   });
 
   test.each(NO)("that's Finna's own closes it for everybody for a while, after two requests: %s", async (_, how, what, ms) => {
@@ -139,10 +164,10 @@ describe("a failure", () => {
     // Also after Cloudflare has ended the server
     at.again();
     at.hosts.instead = () => undefined;
-    vi.setSystemTime(Date.now() + ms - 1);
+    vi.setSystemTime(Date.now() + ms - SECOND);
     expect(await now(at, search("kissa"))).toContain(`It's asked again after ${until}.`);
     expect(at.hosts.heard).toHaveLength(2);
-    vi.setSystemTime(Date.now() + 1);
+    vi.setSystemTime(Date.now() + SECOND);
     expect(await now(at, search("kissa"))).toContain("helmet.300");
   });
 
@@ -153,13 +178,29 @@ describe("a failure", () => {
     expect(at.hosts.heard).toHaveLength(1);
   });
 
+  test("a pause is as long as Finna asks for, but at least a quarter of an hour, and at most a day", () => {
+    const pause = (after?: string, status = 429) => pauseOf({ status, headers: after === undefined ? {} : { "retry-after": after }, body: "" }, Date.parse("2027-01-11T06:00:00Z"));
+    for (const [after, ms] of [["7200", 2 * HOUR], ["86400", 24 * HOUR], ["86401", 24 * HOUR], ["99999999999", 24 * HOUR], ["Mon, 11 Jan 2027 08:00:00 GMT", 2 * HOUR], ["Mon, 11 Jan 2038 08:00:00 GMT", 24 * HOUR], ["1", 15 * MINUTE], ["soon", 15 * MINUTE], [undefined, 15 * MINUTE]] as const) expect([after, pause(after)]).toEqual([after, ms]);
+    expect([pause("60", 403), pause("99999999", 403), pause("60", 503)]).toEqual([HOUR, 24 * HOUR, undefined]);
+  });
+
   test("closes nothing when the caller has no request left to find out whose it is", async () => {
     const at = program();
     for (let i = 1; i < most / 2; i++) await now(at, search(`kuu ${i}`));
     at.hosts.instead = only("koira", { status: 500 });
-    expect(await now(at, search("koira"))).toContain("but it answers others");
+    // And says that nobody knows
+    const unsure = "Finna answered this question with an error (500). Whether it answers others couldn't be checked now. Try other words, or the same again later.";
+    expect(await now(at, search("koira"))).toBe(unsure);
     expect(at.hosts.heard).toHaveLength(most / 2);
     expect(await now(at, search("kissa"), "198.51.100.7")).toContain("helmet.300");
+    // The same when it's everybody's last request of the hour
+    at.hosts.instead = () => undefined;
+    for (let i = 0; at.hosts.heard.length < most - 1; i++) await now(at, search(`kuu ${i}`), `203.0.113.${i % 250}`);
+    at.hosts.instead = only("koira", { status: 500 });
+    const answers = [];
+    for (let i = 0; at.hosts.heard.length < most; i++) answers.push(await now(at, search("koira"), `198.51.100.${i}`));
+    expect(answers.at(-1)).toBe(unsure);
+    expect(await now(at, search("kissa"), "198.51.100.200")).toContain(`has been asked ${most} times`);
   });
 
   test("every request counts, also the one that finds out whose failure it is", async () => {
@@ -211,6 +252,19 @@ describe("what's remembered", () => {
     at.again();
     await now(at, search("kissa"));
     expect(at.hosts.heard).toHaveLength(3);
+  });
+
+  test("an answer whose time is over leaves the memory with the next question, whoever asks it", async () => {
+    const at = program();
+    await now(at, search("kissa"));
+    const [mine] = names(at);
+    vi.setSystemTime(Date.now() + FRESH - 1);
+    await now(at, search("kuu"), "198.51.100.7");
+    expect(names(at)).toEqual([mine, expect.any(String)]);
+    vi.setSystemTime(Date.now() + 1);
+    await now(at, search("veljes"), "198.51.100.7");
+    expect(names(at)).toHaveLength(2);
+    expect(names(at)).not.toContain(mine);
   });
 
   test("nobody else can find out what somebody has searched for: not by a quick answer, nor when there's no request left", async () => {
@@ -272,7 +326,7 @@ describe("what's remembered", () => {
     /** Whether it's asked for */
     const asks = async (name: string): Promise<boolean> => {
       const before = sent;
-      await gate.ask({ ...SOURCES[0]!, most: 10_000 }, name, () => true);
+      await timed(gate.ask({ ...SOURCES[0]!, most: 10_000 }, name, () => true));
       return sent > before;
     };
     for (let i = 0; i < MEMORY.answers; i++) await asks(`${i}`);
