@@ -254,6 +254,17 @@ describe("in a server of its own, without a sign-in", () => {
     expect(await search({ text: "x", page: 2 })).toMatch(/^14 found in all of Finna, 11-13 here \(page 3 has more\)\. 1 of these couldn't be read, and aren't shown\. /);
   });
 
+  it("offers no page after the last one that can be asked for", async () => {
+    const { c, client, search } = await alone();
+    const { tools } = await client.listTools();
+    const last = (tools[0]!.inputSchema.properties as Record<string, { maximum?: number; anyOf?: { maximum?: number }[] }>)["page"]!;
+    const pages = last.maximum ?? last.anyOf!.find(({ maximum }) => maximum)!.maximum!;
+    c.instead = () => JSON.stringify({ status: "OK", resultCount: 5_000, records: Array.from({ length: 10 }, (_, i) => ({ id: `a.${i}`, title: "x" })) });
+    expect(await search({ text: "x", page: pages - 1 })).toContain(` here (page ${pages} has more).`);
+    expect(await search({ text: "x", page: pages })).toContain(" here (the last page that can be asked for: narrow the search to see others).");
+    expect(await search({ text: "x", page: pages + 1 })).toContain("Too big");
+  });
+
   it("with only the libraries, says that there are museums too", async () => {
     const { search } = await alone({ onlyLibraries: true });
     expect(await search({ text: "kissa" })).toMatch(/^3 found in all of Finna's libraries, /);
@@ -304,6 +315,35 @@ describe("in a server of its own, without a sign-in", () => {
     expect(text).toContain("… (cut here, its page has all of it)\n");
     expect(text).toContain("\nNot in this record: publisher, year, languages, ISBN.\nCOULDN'T BE READ, or not all of it: series. Its page has it.\nThe library whose record this is has it.\n");
     expect(text.length).toBeLessThan(2_800);
+  });
+
+  it("shows only so much of what a record says, however long each part of it is", async () => {
+    const { search, title, c } = await alone();
+    const long = "pitkä ".repeat(1_000);
+    const many = (n: number, one: (i: number) => unknown) => Array.from({ length: n }, (_, i) => one(i));
+    const record = {
+      id: "a.1", title: long, year: long, formats: [{ translated: long }], languages: many(500, () => long), publishers: [long], isbns: many(500, (i) => `978951000${1_000 + i}`),
+      nonPresenterAuthors: many(50, (i) => ({ name: `${i} ${long}`, role: long })), series: many(50, (i) => `${i} ${long}`), subjects: many(50, (i) => `${i} ${long}`), summary: [long],
+      buildings: [{ value: "0/A/", translated: long }, ...many(500, (i) => ({ value: `1/A/${i}/`, translated: `${i} ${long}` }))], dedupIds: ["a", "b"],
+    };
+    c.instead = (asked) => JSON.stringify(asked === "holders" ? { status: "OK", resultCount: 1, facets: { building: many(500, (i) => ({ translated: `${i} ${long}` })) } } : { status: "OK", resultCount: 10, records: many(10, () => record) });
+    const [found, one] = [await search({ text: "x" }), await title("a.1")];
+    expect(found.split("\n")).toHaveLength(11);
+    expect(found.length).toBeLessThan(15_000);
+    expect(one.length).toBeLessThan(15_000);
+    for (const text of [found, one]) expect(text).toMatch(/pitkä…/);
+    for (const name of ["Authors", "Series", "Subjects"]) expect(one).toMatch(new RegExp(`^${name}: 0 pitkä.*and 4\\d more$`, "m"));
+    expect(one).toMatch(/by the catalogue in: 0 pitkä .*, and 49\d more\.$/m);
+    expect(one).toMatch(/^500 others have this edition: 0 pitkä .*, and 49\d more\. Finna can miss some/m);
+  });
+
+  it("names all the branches and libraries of a title that many have", async () => {
+    const { title, c } = await alone();
+    const names = (of: string, n: number) => Array.from({ length: n }, (_, i) => `${of} ${i}`);
+    c.instead = (asked) => JSON.stringify({ status: "OK", resultCount: 1, ...(asked === "holders" ? { facets: { building: names("Kirjasto", 60).map((translated) => ({ translated })) } } : { records: [{ id: "a.1", title: "x", buildings: names("Sivukirjasto", 70).map((translated, i) => ({ value: `1/A/${i}/`, translated })) }] }) });
+    const text = await title("a.1");
+    for (const name of ["Kirjasto 59", "Sivukirjasto 69"]) expect(text).toContain(name);
+    expect(text).not.toMatch(/ more[.,]/);
   });
 
   it("still describes a title when nobody knows who else has it", async () => {

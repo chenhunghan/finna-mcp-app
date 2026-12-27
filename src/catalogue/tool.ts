@@ -26,9 +26,10 @@ export interface CatalogueOptions {
 }
 
 const LIMIT = 10;
+const PAGES = 20;
 const ALL = "all";
-/** Of each of a title's fields. Films have dozens of people */
-const MOST = { names: 12, subjects: 15, summary: 1_500 };
+/** Of what a record says. Films have dozens of people, 47 libraries have had one title, and nothing keeps a field short. `one` is each name or title, and `list` a whole list of them, in characters */
+const MOST = { names: 12, subjects: 15, summary: 1_500, one: 200, list: 1_500 };
 
 /**
  * What people may write for a library: its id, or the start of a name in any of
@@ -71,7 +72,7 @@ function registerSearch(server: McpServer, o: CatalogueOptions): void {
           .regex(/^([a-z]{3})?$/)
           .nullish()
           .describe("Of the book: fin, swe, eng, …"),
-        page: z.int().min(1).max(20).nullish(),
+        page: z.int().min(1).max(PAGES).nullish(),
       }),
       annotations: { title: "Search the catalogue", readOnlyHint: true, openWorldHint: true },
     },
@@ -100,10 +101,14 @@ function registerSearch(server: McpServer, o: CatalogueOptions): void {
         if (!records.length) return said(page > 1 && total ? `No more results: ${total} found in ${where}.` : `Nothing found in ${where}. Try fewer words${library ? ', or library "all"' : ""}.${elsewhere}`);
         const first = (page - 1) * LIMIT + 1;
         const last = first + records.length + unread - 1;
-        const lines = records.map((r) => [r.record, r.author ? `${r.title} / ${r.author}` : r.title, r.year, r.kind, r.language, r.library && (r.others ? `${r.library} +${r.others}` : r.library)].filter(Boolean).join(" | "));
+        const more = last >= total ? "" : page < PAGES ? ` (page ${page + 1} has more)` : " (the last page that can be asked for: narrow the search to see others)";
+        const lines = records.map((r) => {
+          const [name, author, year, kind, language, library] = [r.title, r.author, r.year, r.kind, r.language, r.library].map((text) => text && cut(text));
+          return [r.record, author ? `${name} / ${author}` : name, year, kind, language, library && (r.others ? `${library} +${r.others}` : library)].filter(Boolean).join(" | ");
+        });
         return said(
           [
-            `${total} found in ${where}, ${first}-${last} here${last < total ? ` (page ${page + 1} has more)` : ""}.${unread ? ` ${unread} of these couldn't be read, and aren't shown.` : ""} Record id | title / author | year | kind | language${library ? "" : " | a library that has it, and +N more records of it: library_title names the libraries that Finna knows to have it"}. Source: Finna.fi${oclc ? ", OCLC" : ""}.`,
+            `${total} found in ${where}, ${first}-${last} here${more}.${unread ? ` ${unread} of these couldn't be read, and aren't shown.` : ""} Record id | title / author | year | kind | language${library ? "" : " | a library that has it, and +N more records of it: library_title names the libraries that Finna knows to have it"}. Source: Finna.fi${oclc ? ", OCLC" : ""}.`,
             ...lines,
           ].join("\n"),
         );
@@ -141,38 +146,49 @@ function registerTitle(server: McpServer, o: CatalogueOptions): void {
   );
 }
 
+const cut = (text: string, most = MOST.one, after = "…"): string => (text.length > most ? text.slice(0, most).trimEnd() + after : text);
+
 /** The first ones, and how many more there are */
-const some = (all: string[], most = MOST.names, between = "; "): string => all.slice(0, most).join(between) + (all.length > most ? `${between}and ${all.length - most} more` : "");
+function some(all: string[], most = all.length, between = ", "): string {
+  const shown: string[] = [];
+  let length = 0;
+  for (const text of all.slice(0, most).map((one) => cut(one))) {
+    if ((length += text.length + between.length) > MOST.list) break;
+    shown.push(text);
+  }
+  const left = all.length - shown.length;
+  return shown.join(between) + (left ? `${between}and ${left} more` : "");
+}
 
 /** `others`: the names of the libraries that Finna knows to have it, or why they aren't known */
 function described(t: Title, others: string[] | string, shelf: string): string {
-  const summary = t.summary.join(" ");
   // By the names that `unread` has
   const fields = Object.entries({
-    authors: some(t.authors),
-    publisher: some(t.publishers),
-    year: t.year ?? "",
-    languages: t.languages.join(", "),
-    series: some(t.series),
-    ISBN: some(t.isbns, MOST.names, ", "),
-    subjects: some(t.subjects, MOST.subjects),
-    summary: summary.length > MOST.summary ? `${summary.slice(0, MOST.summary)}… (cut here, its page has all of it)` : summary,
+    authors: some(t.authors, MOST.names, "; "),
+    publisher: some(t.publishers, MOST.names, "; "),
+    year: cut(t.year ?? ""),
+    languages: some(t.languages, MOST.names),
+    series: some(t.series, MOST.names, "; "),
+    ISBN: some(t.isbns, MOST.names),
+    subjects: some(t.subjects, MOST.subjects, "; "),
+    summary: cut(t.summary.join(" "), MOST.summary, "… (cut here, its page has all of it)"),
   });
   const missing = fields.flatMap(([name, text]) => (text || t.unread.includes(name) ? [] : [name]));
   const rest = typeof others === "string" ? [] : others.filter((name) => name !== t.library);
+  const library = t.library && cut(t.library);
   return [
-    `${t.title}${t.kind ? ` | ${t.kind}` : ""} | ${t.record}`,
+    `${cut(t.title)}${t.kind ? ` | ${cut(t.kind)}` : ""} | ${t.record}`,
     ...fields.flatMap(([name, text]) => (text ? [`${name[0]!.toUpperCase()}${name.slice(1)}: ${text}`] : [])),
     ...(missing.length ? [`Not in this record: ${missing.join(", ")}.`] : []),
     ...(t.unread.length ? [`COULDN'T BE READ, or not all of it: ${t.unread.join(", ")}. Its page has it.`] : []),
-    `${t.library ?? "The library whose record this is"} has it${t.places.length ? `, by the catalogue in: ${t.places.join(", ")}` : ""}.`,
+    `${library ?? "The library whose record this is"} has it${t.places.length ? `, by the catalogue in: ${some(t.places)}` : ""}.`,
     typeof others === "string"
       ? `Which other libraries have it couldn't be looked up. ${others}`
       : rest.length
-        ? `${rest.length} other${rest.length === 1 ? " has" : "s have"} this edition: ${rest.join(", ")}. Finna can miss some: to be sure of one library, search in it.`
+        ? `${rest.length} other${rest.length === 1 ? " has" : "s have"} this edition: ${some(rest)}. Finna can miss some: to be sure of one library, search in it.`
         : "Finna joins no other library's record with this one. Another library can still have it, or another edition: library_search finds those.",
     `Its page: ${t.address}`,
     shelf,
-    `Source: Finna.fi${t.library ? `, ${t.library}` : ""}${t.oclc ? ", OCLC" : ""}.`,
+    `Source: Finna.fi${library ? `, ${library}` : ""}${t.oclc ? ", OCLC" : ""}.`,
   ].join("\n");
 }
