@@ -63,6 +63,10 @@ export class Gate {
   private send: Send;
   private alone: Alone;
   private answers = new Map<string, { ends: number; answer: Answer | Tell }>();
+  /** Milliseconds from the end of one request to a source to the next one, whoever asks. Only what's asked for twice, because its way there ended, doesn't wait */
+  gap = 0;
+  /** When the last request to each source ended */
+  private ended = new Map<string, number>();
 
   constructor(kept: Kept, send: Send, alone: Alone) {
     this.kept = kept;
@@ -152,11 +156,15 @@ export class Gate {
   /** What came back, or why nothing did that says something about the question */
   private async request(source: Source, url: string): Promise<Answer | Failure> {
     let answer: Answer;
+    const wait = Math.min((this.ended.get(source.id) ?? 0) + this.gap - this.kept.now(), this.gap);
+    if (wait > 0) await new Promise((go) => setTimeout(go, wait));
     try {
       answer = await this.send(url, { ...LIMITS, again: () => this.count(source).ok });
     } catch (err) {
       if (!(err instanceof NoAnswer)) throw err;
       return { what: SILENT, ms: AWAY };
+    } finally {
+      this.ended.set(source.id, this.kept.now());
     }
     const pause = pauseOf(answer, this.kept.now());
     if (pause !== undefined) return { what: "turned this question away", ms: pause, isSure: answer.status === 429 };

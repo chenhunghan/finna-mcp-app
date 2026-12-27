@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import about from "../public.json" with { type: "json" };
 import { AWAY, FRESH, Gate, HOUR, LIMITS, MEMORY, PATIENCE } from "../src/data/gate.ts";
 import { pauseOf } from "../src/data/send.ts";
-import { KEPT, SOURCES } from "../src/public/own.ts";
+import { GAP, KEPT, SOURCES } from "../src/public/own.ts";
 import { groupOf, turns } from "../src/public/sharing.ts";
 import type { Heard, Instead } from "./emulator/hosts.ts";
 import { memory, program } from "./support/setup.ts";
@@ -60,7 +60,7 @@ describe("when Finna is slow or silent", () => {
   test.each([1, 3, 12])("%i questions that get no answer end in half a minute, and Finna isn't asked for all of them", async (n) => {
     const { answers, at } = await all(n, 1_000);
     for (const { text, isError, after } of answers) {
-      expect(after).toBeLessThanOrEqual((2 * LIMITS.ms) / SECOND);
+      expect(after).toBeLessThanOrEqual((2 * LIMITS.ms + GAP) / SECOND);
       expect([isError, text]).toEqual([true, "Finna didn't answer this question. It's asked again after 08:03."]);
     }
     // One question, and one with nobody's words in it
@@ -76,8 +76,8 @@ describe("when Finna is slow or silent", () => {
     // Somebody whose turn comes before the title's second request
     const other = timed(at.ask(...search("kuu"), "203.0.113.9"));
     const { text, after } = await mine;
-    // 14 seconds in the queue and 14 for the title itself are more than its time
-    expect(after).toBeLessThanOrEqual(28.1);
+    // 14 seconds in the queue, half a second between two requests and 14 for the title itself are more than its time
+    expect(after).toBeLessThanOrEqual(28.6);
     expect(28 * SECOND).toBeGreaterThan(PATIENCE);
     expect(text).toMatch(/^Kissa ja kuu[\s\S]*Which other libraries have it couldn't be looked up\. Finna wasn't asked, because the answers before took too long/);
     expect((await other).isError).toBe(false);
@@ -90,12 +90,21 @@ describe("the queue", () => {
     const at = program();
     at.hosts.instead = ({ path }) => wait(path.includes("hidas") ? 11 * SECOND : 1_000 * SECOND);
     const all = await Promise.all(["hidas 1", "hidas 2", "hiljaa", "kissa"].map((text, i) => timed(at.ask(...search(text), `192.0.2.${i}`))));
-    // The third one begins after 22 seconds, gets no answer in 15, and then there's no time to find out whether others get one
-    expect(all.map(({ after }) => after)).toEqual([11, 22, 40, 40].map((after) => expect.closeTo(after, 0)));
+    // The third one begins after 23 seconds, gets no answer in 15, and then there's no time to find out whether others get one
+    expect(all.map(({ after }) => after)).toEqual([11, 22.5, 40, 40].map((after) => expect.closeTo(after, 0)));
     expect(at.hosts.heard).toHaveLength(4);
     // Each hears what's true of its own question
     expect(all[2]!.text).toBe("Finna didn't answer this question. Whether it answers others couldn't be checked now. Try other words, or the same again later.");
     expect(all[3]!.text).toBe("Finna wasn't asked, because the answers before took too long. Ask again in a minute.");
+  });
+
+  test("a question that was sent at the last moment and got no answer doesn't hear that it wasn't asked", async () => {
+    const at = program();
+    at.hosts.instead = ({ path }) => wait(path.includes("hidas") ? 12.1 * SECOND : 1_000 * SECOND);
+    const all = await Promise.all(["hidas 1", "hidas 2", "hiljaa"].map((text, i) => timed(at.ask(...search(text), `192.0.2.${i}`))));
+    expect(at.hosts.heard).toHaveLength(3);
+    expect(all[2]!.after).toBeCloseTo(40);
+    expect(all[2]!.text).toBe("Finna didn't answer this question. Whether it answers others couldn't be checked now. Try other words, or the same again later.");
   });
 
   test("a question whose no came late hears of the no, and not that it wasn't asked", async () => {
@@ -118,6 +127,28 @@ describe("the queue", () => {
     const closed = "Finna turned this question away. It's asked again after 08:15.";
     expect((await ask("b", Date.now())).text).toBe(closed);
     expect(await ask("c", long())).toEqual({ text: closed, after: 0 });
+  });
+
+  test("leaves half a second between two requests, whoever asks and whatever comes of them, and holds up nobody who comes later", async () => {
+    const at = program();
+    const times: [number, number][] = [];
+    at.hosts.instead = async ({ path }) => {
+      const start = Date.now();
+      await wait(100);
+      times.push([start, Date.now()]);
+      return path.includes("koira") ? { status: 500 } : undefined;
+    };
+    const first = await timed(at.ask(...search("kissa")));
+    expect(first.after).toBeCloseTo(0.1);
+    await Promise.all([search("kuu"), search("koira"), title("helmet.300"), search("veljes"), search("koira 2")].map(([name, args], i) => timed(at.ask(name, args, `192.0.2.${i % 3}`))));
+    // Two for the title, and two for each one that failed
+    expect(times).toHaveLength(9);
+    for (const [i, [start]] of times.slice(1).entries()) expect(start - times[i]![1]).toBeGreaterThanOrEqual(500);
+    await vi.advanceTimersByTimeAsync(GAP);
+    expect((await timed(at.ask(...search("portailla")))).after).toBeCloseTo(0.1);
+    // Also when this computer's clock has been set back
+    vi.setSystemTime(Date.now() - HOUR);
+    expect((await timed(at.ask(...search("jotain muuta")))).after).toBeCloseTo(0.6);
   });
 
   test("the same question of one caller is asked once, also twice at the same time, and a known answer waits for nobody", async () => {
@@ -158,7 +189,8 @@ describe("a failure", () => {
   test.each(NO)("that's Finna's own closes it for everybody for a while, after two requests: %s", async (_, how, what, ms) => {
     const at = program();
     at.hosts.instead = () => how;
-    const until = ms === HOUR ? "09:00" : "08:02";
+    // Half a second later than asked, and never said too early
+    const until = ms === HOUR ? "09:01" : "08:03";
     for (const words of ["koira", "kissa", "kuu"]) expect(await now(at, search(words))).toBe(`Finna ${what}. It's asked again after ${until}.`);
     expect(at.hosts.heard.map(isPlain)).toEqual([false, true]);
     // Also after Cloudflare has ended the server

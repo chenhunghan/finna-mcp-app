@@ -30,7 +30,7 @@ From the [terms of use](https://www.kiwi.fi/spaces/Finna/pages/53839699/Finna+AP
 
 ## The public server
 
-`src/public/own.ts` has its limits, and why. Finna is asked at most 240 times an hour for everybody, one request at a time. A search is one request and a title two. When the first fails, there's one more, `plain`, to see whether that came from the words.
+`src/public/own.ts` has its limits, and why. Finna is asked at most 240 times an hour for everybody, one request at a time, and never within half a second of the last one. A search is one request and a title two. When the first fails, there's one more, `plain`, to see whether that came from the words.
 
 - `api.finna.fi` is behind Cloudflare, whose firewall can answer 403. A guess: also because of the words that somebody looks for. So one refusal mustn't close Finna for everybody, unless `plain` is refused too.
 - It keeps to libraries. With museums and archives, most of what a common word finds would be pictures, which it can't show, and its two tools are about books. When nothing is found, it says that finna.fi searches the rest.

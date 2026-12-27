@@ -1,11 +1,12 @@
 /** What's only this project's in its public server: the open catalogue's two tools for everybody, and nothing of what a person's own server has beside them. */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { Client } from "@modelcontextprotocol/client";
 import { expect, test } from "vitest";
 import about from "../../../public.json" with { type: "json" };
 import { USER_AGENT } from "../../../src/data/send.ts";
-import { SOURCES } from "../../../src/public/own.ts";
+import { GAP, SOURCES } from "../../../src/public/own.ts";
 import { groupOf } from "../../../src/public/sharing.ts";
 import { FINNA } from "../../emulator/hosts.ts";
 import { PUBLIC_WORKER, WORKER } from "../../support/build.ts";
@@ -14,6 +15,15 @@ import { onDisk } from "../../support/setup.ts";
 
 const call = async (client: Client, name: string, args: Record<string, unknown>): Promise<string> => ((await client.callTool({ name, arguments: args })) as { content: { text: string }[] }).content[0]!.text;
 const [{ most }] = SOURCES as [(typeof SOURCES)[number]];
+/** Whether this is the file of the server's object */
+function isKept(file: string): boolean {
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    return db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'kept'").all().length > 0;
+  } finally {
+    db.close();
+  }
+}
 
 test("has the catalogue's two tools, which only read, and names no others", async () => {
   const at = await publicServer();
@@ -78,19 +88,36 @@ test("neither the words nor the answers are on the disk or in a log", async () =
 });
 
 test("one caller leaves a part of Finna's hour for the others, also after the server has ended", async () => {
+  const [ONE, OTHER] = ["192.0.2.1", "198.51.100.7"];
+  const before = await publicServer();
+  expect(await call(await before.assistant(ONE), "library_search", { text: "kissa" })).toContain("helmet.300");
+  await before.mf.dispose();
+  // All but one of its share, asked a minute ago. Really asking takes a minute, because Finna is left half a second after each
+  const file = readdirSync(before.folder, { recursive: true, encoding: "utf8" }).map((name) => join(before.folder, name)).find((name) => name.endsWith(".sqlite") && isKept(name))!;
+  const db = new DatabaseSync(file);
+  const times = JSON.stringify(Array.from({ length: most / 2 - 2 }, () => Date.now() - 60_000));
+  const changed = db.prepare("UPDATE kept SET value = json_insert(?, '$[#]', json_extract(value, '$[0]')) WHERE name IN ('times asked finna', ?)").run(times, `times asked finna by ${groupOf(ONE)}`);
+  db.close();
+  expect(changed.changes).toBe(2);
+
+  const at = await publicServer({ folder: before.folder });
+  const [mine, other] = [await at.assistant(ONE), await at.assistant(OTHER)];
+  expect(await call(mine, "library_search", { text: "kissa" })).toContain("helmet.300");
+  const refused = await call(mine, "library_search", { text: "kuu" });
+  expect(refused).toMatch(new RegExp(`^Finna is asked at most ${most} times an hour\\. Your assistant's internet address, and addresses counted together with yours, have used their share, and the rest is for others\\. Ask again after \\d\\d:\\d\\d\\.$`));
+  // What it asked for already is still there
+  expect(await call(mine, "library_search", { text: "kissa" })).toContain("helmet.300");
+  expect(await call(other, "library_search", { text: "kuu" })).toContain("helmet.300");
+  expect(at.hosts.heard).toHaveLength(2);
+});
+
+test("Finna is left half a second after each request, however many come at once", async () => {
   const at = await publicServer();
-  // Two addresses that are counted together, because one alone may not send so many requests in a minute
-  const ONE = "192.0.2.1";
-  const twin = Array.from({ length: 1_000 }, (_, i) => `10.0.${i >> 8}.${i & 255}`).find((address) => groupOf(address) === groupOf(ONE))!;
-  const [greedy, same] = [await at.assistant(ONE), await at.assistant(twin)];
-  let last = "";
-  for (let i = 0; i <= most / 2; i++) last = await call(i % 2 ? greedy : same, "library_search", { text: `kissa ${i}` });
-  expect(last).toMatch(new RegExp(`^Finna is asked at most ${most} times an hour\\. Your assistant's internet address, and addresses counted together with yours, have used their share, and the rest is for others\\. Ask again after \\d\\d:\\d\\d\\.$`));
-  expect(at.hosts.heard).toHaveLength(most / 2);
-  // What was asked for already is still there, but only for that address: another one is told the same as for anything else
-  expect(await call(greedy, "library_search", { text: "kissa 1" })).toContain("Source: Finna.fi");
-  expect(await call(same, "library_search", { text: "kissa 1" })).toBe(last);
-  await at.evict();
-  expect(await call(await at.assistant(), "library_search", { text: "kissa" })).toContain("have used their share");
-  expect(await call(await at.assistant("198.51.100.7"), "library_search", { text: "kissa" })).toContain("helmet.300");
+  const times: number[] = [];
+  at.hosts.instead = () => void times.push(Date.now());
+  const all = await Promise.all(["192.0.2.1", "192.0.2.1", "198.51.100.7", "203.0.113.9"].map(async (from, i) => call(await at.assistant(from), "library_search", { text: `eiole ${i}` })));
+  for (const text of all) expect(text).toContain("Nothing found");
+  expect(times).toHaveLength(4);
+  // Two clocks, which may differ a little
+  for (const [i, time] of times.slice(1).entries()) expect(time - times[i]!).toBeGreaterThan(GAP - 20);
 });
