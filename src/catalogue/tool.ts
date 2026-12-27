@@ -1,9 +1,10 @@
-/** The search as a tool for any MCP server: no sign-in and no account needed. */
+/** The catalogue's two tools for any MCP server: no sign-in and no account needed. */
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { CatalogueError, type Get } from "./ask.js";
 import { LIBRARIES, libraryById, type Language } from "./libraries.js";
 import { KINDS, search } from "./search.js";
+import { holders, recordIn, title, type Title } from "./title.js";
 
 export interface CatalogueOptions {
   get: Get;
@@ -13,17 +14,21 @@ export interface CatalogueOptions {
   mayAsk?: () => Promise<string | null>;
   /** Finna has what museums and archives have too. With this, a search leaves it out */
   onlyLibraries?: boolean;
-  /** What a server with more tools than this one says of them. The catalogue names only its own */
+  /** What a server with more tools than these two says of them. The catalogue names only its own */
   more?: {
-    /** Which others take a record id */
+    /** Which others take a record id, ", library_reserve" */
     ids: string;
     /** Where it searches when no library is named */
     library: string;
+    /** What tells whether a copy is on the shelf now */
+    shelf: string;
   };
 }
 
 const LIMIT = 10;
 const ALL = "all";
+/** Of each of a title's fields. Films have dozens of people */
+const MOST = { names: 12, subjects: 15, summary: 1_500 };
 
 /**
  * What people may write for a library: its id, or the start of a name in any of
@@ -44,13 +49,18 @@ const said = (text: string, isError = false) => ({ content: [{ type: "text" as c
 /** Only the catalogue's own errors are shown: the text of others could hold what was asked */
 const why = (err: unknown): string => (err instanceof CatalogueError ? err.message : "Finna's catalogue doesn't answer. Try again in a few minutes.");
 
-export function registerSearch(server: McpServer, o: CatalogueOptions): void {
+export function registerCatalogue(server: McpServer, o: CatalogueOptions): void {
+  registerSearch(server, o);
+  registerTitle(server, o);
+}
+
+function registerSearch(server: McpServer, o: CatalogueOptions): void {
   const kinds = Object.keys(KINDS) as (keyof typeof KINDS)[];
   server.registerTool(
     "library_search",
     {
       title: "Search the catalogue",
-      description: `Searches what Finnish libraries have, in Finna's open catalogue.${o.more ? " Works without signing in." : ""} Gives a record id for each title${o.more?.ids ?? ""}. A title can have several editions, and an audiobook or e-book is a record of its own: check the kind and language, and ask when it isn't clear which one is wanted.`,
+      description: `Searches what Finnish libraries have, in Finna's open catalogue.${o.more ? " Works without signing in." : ""} Gives a record id for each title, for library_title${o.more?.ids ?? ""}. A title can have several editions, and an audiobook or e-book is a record of its own: check the kind and language, and ask when it isn't clear which one is wanted.`,
       inputSchema: z.object({
         text: z.string().trim().min(1).max(200).describe("Title, author or subject"),
         in: z.enum(["anything", "title", "author", ""]).nullish().describe("Where the words must be. Default anything"),
@@ -93,7 +103,7 @@ export function registerSearch(server: McpServer, o: CatalogueOptions): void {
         const lines = records.map((r) => [r.record, r.author ? `${r.title} / ${r.author}` : r.title, r.year, r.kind, r.language, r.library && (r.others ? `${r.library} +${r.others}` : r.library)].filter(Boolean).join(" | "));
         return said(
           [
-            `${total} found in ${where}, ${first}-${last} here${last < total ? ` (page ${page + 1} has more)` : ""}.${unread ? ` ${unread} of these couldn't be read, and aren't shown.` : ""} Record id | title / author | year | kind | language${library ? "" : " | a library that has it, and +N more records of it"}. Source: Finna.fi.`,
+            `${total} found in ${where}, ${first}-${last} here${last < total ? ` (page ${page + 1} has more)` : ""}.${unread ? ` ${unread} of these couldn't be read, and aren't shown.` : ""} Record id | title / author | year | kind | language${library ? "" : " | a library that has it, and +N more records of it: library_title names all the libraries"}. Source: Finna.fi.`,
             ...lines,
           ].join("\n"),
         );
@@ -102,4 +112,67 @@ export function registerSearch(server: McpServer, o: CatalogueOptions): void {
       }
     },
   );
+}
+
+function registerTitle(server: McpServer, o: CatalogueOptions): void {
+  server.registerTool(
+    "library_title",
+    {
+      title: "One title",
+      description: `What the open catalogue says about one title: authors, publisher, year, languages, series, ISBN, subjects, a summary if there is one, every library that has this edition, and the address of its page. ${o.more?.shelf ?? "It can't tell whether a copy is on the shelf now: give the user the address for that."} For another library's branches and page, search in that library and use the id from there.`,
+      inputSchema: z.object({ record: z.string().min(3).max(300).describe("Record id from library_search, or the address of a title's page on finna.fi") }),
+      annotations: { title: "One title", readOnlyHint: true, openWorldHint: true },
+    },
+    async (args) => {
+      const record = recordIn(args.record);
+      if (!record) return said("That isn't a record id. library_search gives them, such as helmet.1234567.", true);
+      const refused = await o.mayAsk?.();
+      if (refused) return said(refused, true);
+      const { language } = await o.home();
+      try {
+        const found = await title(o.get, record, language);
+        // It's worth telling without them too
+        const others = await holders(o.get, found.record, language).catch((err: unknown) => why(err));
+        return said(described(found, others, o.more?.shelf ?? "Whether a copy is on the shelf now isn't known here: its page says it."));
+      } catch (err) {
+        return said(why(err), true);
+      }
+    },
+  );
+}
+
+/** The first ones, and how many more there are */
+const some = (all: string[], most = MOST.names, between = "; "): string => all.slice(0, most).join(between) + (all.length > most ? `${between}and ${all.length - most} more` : "");
+
+/** `others`: the names of all the libraries with it, or why they aren't known */
+function described(t: Title, others: string[] | string, shelf: string): string {
+  const summary = t.summary.join(" ");
+  // By the names that `unread` has
+  const fields = Object.entries({
+    authors: some(t.authors),
+    publisher: some(t.publishers),
+    year: t.year ?? "",
+    languages: t.languages.join(", "),
+    series: some(t.series),
+    ISBN: some(t.isbns, MOST.names, ", "),
+    subjects: some(t.subjects, MOST.subjects),
+    summary: summary.length > MOST.summary ? `${summary.slice(0, MOST.summary)}… (cut here, its page has all of it)` : summary,
+  });
+  const missing = fields.flatMap(([name, text]) => (text || t.unread.includes(name) ? [] : [name]));
+  const rest = typeof others === "string" ? [] : others.filter((name) => name !== t.library);
+  return [
+    `${t.title}${t.kind ? ` | ${t.kind}` : ""} | ${t.record}`,
+    ...fields.flatMap(([name, text]) => (text ? [`${name[0]!.toUpperCase()}${name.slice(1)}: ${text}`] : [])),
+    ...(missing.length ? [`Not in this record: ${missing.join(", ")}.`] : []),
+    ...(t.unread.length ? [`COULDN'T BE READ, or not all of it: ${t.unread.join(", ")}. Its page has it.`] : []),
+    `${t.library ?? "The library whose record this is"} has it${t.places.length ? `, by the catalogue in: ${t.places.join(", ")}` : ""}.`,
+    typeof others === "string"
+      ? `Which other libraries have it couldn't be looked up. ${others}`
+      : rest.length
+        ? `${rest.length} other${rest.length === 1 ? " has" : "s have"} this edition: ${rest.join(", ")}.`
+        : "Finna joins no other library's record with this one. Another library can still have it, or another edition: library_search finds those.",
+    `Its page: ${t.address}`,
+    shelf,
+    `Source: Finna.fi${t.library ? `, ${t.library}` : ""}${t.oclc ? ", OCLC" : ""}.`,
+  ].join("\n");
 }

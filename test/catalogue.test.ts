@@ -5,7 +5,8 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vitest";
 import { LIBRARIES, hostOf } from "../src/catalogue/libraries.js";
 import { search } from "../src/catalogue/search.js";
-import { type CatalogueOptions, libraryNamed, registerSearch } from "../src/catalogue/tool.js";
+import { holders, recordIn, title } from "../src/catalogue/title.js";
+import { type CatalogueOptions, libraryNamed, registerCatalogue } from "../src/catalogue/tool.js";
 import { FakeCatalogue } from "./emulator/catalogue.js";
 
 const get = (c: FakeCatalogue) => (url: string) => c.send({ url, method: "GET", headers: {} });
@@ -93,16 +94,105 @@ describe("the catalogue", () => {
   });
 });
 
+describe("one title", () => {
+  it("has what its record says, each thing once", async () => {
+    const c = new FakeCatalogue();
+    expect(await title(get(c), "helmet.300", "sv")).toEqual({
+      record: "helmet.300",
+      title: "Kissa ja kuu",
+      kind: "Kirja",
+      authors: ["Saari, Emma (kirjoittaja, kuvittaja)", "Niemi, Olli (kääntäjä)"],
+      publishers: ["Keksitty Kustannus"],
+      year: "2024",
+      languages: ["fin"],
+      series: ["Kuun kirjat 2"],
+      isbns: ["978-951-0-00000-1"],
+      subjects: ["Kissat", "seikkailu – Kuu"],
+      summary: ["Kissa lähtee kuuhun. Se ei palaa yksin."],
+      library: "Helmet-kirjastot",
+      // Not Helsinki, which only holds the two, but Espoo, whose branches the record doesn't name
+      places: ["Espoo", "Pasila", "Oodi"],
+      address: "https://helmet.finna.fi/Record/helmet.300",
+      oclc: false,
+      unread: [],
+    });
+    expect([c.queries[0]!.get("id"), c.queries[0]!.get("lng")]).toEqual(["helmet.300", "sv"]);
+    expect(c.queries[0]!.getAll("field[]")).not.toContain("images");
+  });
+
+  it("has a page on finna.fi when its library has no site of its own, and a performer is one of its people", async () => {
+    const c = new FakeCatalogue();
+    Object.assign(c.records.find((r) => r.id === "museo.kuva/1:2")!, { presenters: { presenters: [{ name: "Laine, Sari", role: "näyttelijä" }] } });
+    expect(await title(get(c), "museo.kuva/1:2", "fi")).toMatchObject({ address: "https://www.finna.fi/Record/museo.kuva%2F1%3A2", authors: ["Laine, Sari (näyttelijä)"], places: [], summary: [] });
+    expect((await title(get(c), "oy.99300", "fi")).oclc).toBe(true);
+  });
+
+  it("names what its record has in a form that isn't known, and reads the rest", async () => {
+    const c = new FakeCatalogue();
+    c.instead = () => JSON.stringify({ status: "OK", resultCount: 1, records: [{ id: "helmet.1", title: "Kirja", nonPresenterAuthors: [{ name: "Saari, Emma" }, "x"], publishers: [{}], year: "", languages: "fin", series: ["Sarja"], subjects: ["kissat", {}], summary: { fi: "x" }, isbns: ["9510024058 nid.", "12-34567890", "951002405X", "x"], buildings: "x", formats: [] }] });
+    expect(await title(get(c), "helmet.1", "fi")).toEqual({
+      record: "helmet.1", title: "Kirja", authors: ["Saari, Emma"], publishers: [], languages: ["fin"], series: ["Sarja"], isbns: ["9510024058", "12-34567890", "951002405X"], subjects: ["kissat"], summary: [], places: [],
+      address: "https://www.finna.fi/Record/helmet.1", oclc: false, unread: ["authors", "publisher", "subjects", "summary"],
+    });
+  });
+
+  it.each([
+    [400, "couldn't load a record with this id"],
+    [404, "couldn't load a record with this id"],
+    [429, "refuses more searches"],
+    [500, "doesn't work right now"],
+  ])("says so when Finna answers %i", async (status, why) => {
+    const c = new FakeCatalogue();
+    c.status = status;
+    await expect(title(get(c), "helmet.300", "fi")).rejects.toThrow(why);
+  });
+
+  it("isn't made up from an empty answer", async () => {
+    const c = new FakeCatalogue();
+    for (const body of ['{"status":"OK","resultCount":0}', '{"status":"OK","resultCount":1,"records":[{"title":"x"}]}']) {
+      c.instead = () => body;
+      await expect(title(get(c), "helmet.300", "fi")).rejects.toThrow("can't be read");
+    }
+  });
+
+  it("is in these libraries", async () => {
+    const c = new FakeCatalogue();
+    expect(await holders(get(c), "vaski.4300", "fi")).toEqual(["Helmet-kirjastot", "Vaski-kirjastot", "Oulun yliopisto"]);
+    expect(await holders(get(c), "vaski.77", "fi")).toEqual([]);
+    // No id can become another question
+    await holders(get(c), 'a.b" OR title:"\\', "fi");
+    expect(c.queries.at(-1)!.get("lookfor")).toBe('local_ids_str_mv:"a.b\\" OR title:\\"\\\\"');
+    for (const facets of [undefined, {}, { building: [] }, { building: [{ value: "0/Uusi/" }] }]) {
+      c.instead = () => JSON.stringify({ status: "OK", resultCount: 1, facets });
+      await expect(holders(get(c), "helmet.300", "fi")).rejects.toThrow("can't be read");
+    }
+    c.instead = () => JSON.stringify({ status: "OK", resultCount: 2, facets: { building: [{ translated: "Vaski-kirjastot" }] } });
+    await expect(holders(get(c), "helmet.300", "fi")).rejects.toThrow("can't be read");
+  });
+
+  it.each([
+    ["helmet.300", "helmet.300"],
+    [" sa-kuva.sa-kuva/62645 ", "sa-kuva.sa-kuva/62645"],
+    ["https://www.finna.fi/Record/museo.kuva%2F1%3A2?sid=1#details", "museo.kuva/1:2"],
+    ["https://helmet.finna.fi/Record/helmet.300/Description", "helmet.300"],
+    ["Kissa ja kuu", undefined],
+    ["9789510000001", undefined],
+    ["https://www.finna.fi/Record/a%", undefined],
+    ["https://example.com/a.b", undefined],
+    ["a.b\nc", undefined],
+  ])("is meant by %j", (given, record) => expect(recordIn(given)).toBe(record));
+});
+
 /** A server with only the catalogue, as anyone could make */
 async function alone(o: Partial<CatalogueOptions> = {}) {
   const c = new FakeCatalogue();
   const server = new McpServer({ name: "catalogue", version: "1" });
-  registerSearch(server, { get: get(c), home: async () => ({ language: "sv" }), ...o });
+  registerCatalogue(server, { get: get(c), home: async () => ({ language: "sv" }), ...o });
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "t", version: "1" });
   await Promise.all([server.connect(b as never), client.connect(a)]);
   const call = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as { content: { text: string }[]; isError?: boolean };
-  return { c, client, call, search: async (args: Record<string, unknown>) => (await call("library_search", args)).content[0]!.text };
+  return { c, client, call, search: async (args: Record<string, unknown>) => (await call("library_search", args)).content[0]!.text, title: async (record: string) => (await call("library_title", { record })).content[0]!.text };
 }
 
 describe("in a server of its own, without a sign-in", () => {
@@ -113,7 +203,7 @@ describe("in a server of its own, without a sign-in", () => {
     expect(c.queries).toHaveLength(1);
     expect(c.queries[0]!.get("lng")).toBe("sv");
     expect(await search({ text: "kissa" })).toMatchInlineSnapshot(`
-      "4 found in all of Finna, 1-4 here. Record id | title / author | year | kind | language | a library that has it, and +N more records of it. Source: Finna.fi.
+      "4 found in all of Finna, 1-4 here. Record id | title / author | year | kind | language | a library that has it, and +N more records of it: library_title names all the libraries. Source: Finna.fi.
       helmet.300 | Kissa ja kuu / Saari, Emma | 2024 | Kirja | fin | Helmet-kirjastot +2
       helmet.301 | Kissa ja kuu / Saari, Emma | 2025 | Äänikirja | fin | Helmet-kirjastot
       vaski.77 | Kuun kissat | 2019 | Video | swe, fin | Vaski-kirjastot
@@ -144,15 +234,78 @@ describe("in a server of its own, without a sign-in", () => {
     expect(await search({ text: "portailla" })).toBe("Nothing found in all of Finna's libraries. Try fewer words. Museums and archives aren't searched here: https://www.finna.fi does that.");
   });
 
+  it("describes a title, with every library that has it", async () => {
+    const { title, c } = await alone();
+    expect(await title("https://helmet.finna.fi/Record/helmet.300")).toMatchInlineSnapshot(`
+      "Kissa ja kuu | Kirja | helmet.300
+      Authors: Saari, Emma (kirjoittaja, kuvittaja); Niemi, Olli (kääntäjä)
+      Publisher: Keksitty Kustannus
+      Year: 2024
+      Languages: fin
+      Series: Kuun kirjat 2
+      ISBN: 978-951-0-00000-1
+      Subjects: Kissat; seikkailu – Kuu
+      Summary: Kissa lähtee kuuhun. Se ei palaa yksin.
+      Helmet-kirjastot has it, by the catalogue in: Espoo, Pasila, Oodi.
+      2 others have this edition: Vaski-kirjastot, Oulun yliopisto.
+      Its page: https://helmet.finna.fi/Record/helmet.300
+      Whether a copy is on the shelf now isn't known here: its page says it.
+      Source: Finna.fi, Helmet-kirjastot."
+    `);
+    expect(c.asked).toEqual(["record", "holders"]);
+    expect(await title("helmet.301")).toMatchInlineSnapshot(`
+      "Kissa ja kuu | Äänikirja | helmet.301
+      Authors: Saari, Emma
+      Year: 2025
+      Languages: fin
+      Not in this record: publisher, series, ISBN, subjects, summary.
+      Helmet-kirjastot has it.
+      Finna joins no other library's record with this one. Another library can still have it, or another edition: library_search finds those.
+      Its page: https://helmet.finna.fi/Record/helmet.301
+      Whether a copy is on the shelf now isn't known here: its page says it.
+      Source: Finna.fi, Helmet-kirjastot."
+    `);
+    expect(await title("oy.99300")).toMatch(/\nSource: Finna\.fi, Oulun yliopisto, OCLC\.$/);
+  });
+
+  it("says what a title's record has that can't be read, and shortens what's long", async () => {
+    const { title, c } = await alone();
+    c.instead = (asked) => (asked === "record" ? JSON.stringify({ status: "OK", resultCount: 1, records: [{ id: "a.1", title: "Pitkä", summary: ["sana ".repeat(1_000)], subjects: Array.from({ length: 40 }, (_, i) => [`aihe ${i}`]), nonPresenterAuthors: Array.from({ length: 30 }, (_, i) => ({ name: `Tekijä ${i}` })), series: [{}] }] }) : undefined);
+    const text = await title("a.1");
+    expect(text).toContain("Tekijä 11; and 18 more\n");
+    expect(text).toContain("aihe 14; and 25 more\n");
+    expect(text).toContain("… (cut here, its page has all of it)\n");
+    expect(text).toContain("\nNot in this record: publisher, year, languages, ISBN.\nCOULDN'T BE READ, or not all of it: series. Its page has it.\nThe library whose record this is has it.\n");
+    expect(text.length).toBeLessThan(2_800);
+  });
+
+  it("still describes a title when nobody knows who else has it", async () => {
+    const { title, c } = await alone();
+    for (const [other, why] of [[500, "doesn't work right now (500)."], ["{}", "didn't take this search."]] as const) {
+      c.instead = (asked) => (asked === "holders" ? other : undefined);
+      const text = await title("helmet.300");
+      expect(text).toContain("Authors: Saari, Emma");
+      expect(text).toContain(`\nWhich other libraries have it couldn't be looked up. Finna's catalogue ${why}\n`);
+      expect(text).not.toContain("Finna joins no other");
+    }
+  });
+
+  it("asks nothing for what can't be an id, and nothing when there have been enough questions", async () => {
+    const { title, search, c } = await alone({ mayAsk: async () => "Enough for now." });
+    expect(await title("Kissa ja kuu")).toContain("That isn't a record id.");
+    expect([await title("helmet.300"), await search({ text: "kissa" })]).toEqual(["Enough for now.", "Enough for now."]);
+    expect(c.queries).toEqual([]);
+  });
+
   it("never shows another error's text, which could hold what was asked", async () => {
-    const { search } = await alone({ get: async (url) => Promise.reject(new Error(url)) });
-    expect(await search({ text: "kissa" })).toBe("Finna's catalogue doesn't answer. Try again in a few minutes.");
+    const { title, search } = await alone({ get: async (url) => Promise.reject(new Error(url)) });
+    for (const text of [await title("helmet.300"), await search({ text: "kissa" })]) expect(text).toBe("Finna's catalogue doesn't answer. Try again in a few minutes.");
   });
 
   it("names only its own tools", async () => {
     const { client } = await alone();
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(["library_search"]);
+    expect(tools.map((t) => t.name)).toEqual(["library_search", "library_title"]);
     for (const name of JSON.stringify(tools).match(/library_\w+/g)!) expect(tools.map((t) => t.name)).toContain(name);
     expect(JSON.stringify(tools)).not.toMatch(/sign|account|loan|reserv/i);
   });
