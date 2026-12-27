@@ -4,7 +4,7 @@ import packageJson from "../../package.json" with { type: "json" };
 import about from "../../public.json" with { type: "json" };
 import { escapeHtml, type Language, languageOf } from "../worker/html.ts";
 import { REPOSITORY } from "./limits.ts";
-import { KEPT } from "./own.ts";
+import { KEPT, SOURCES } from "./own.ts";
 
 const HOUR = "public, max-age=3600";
 
@@ -55,7 +55,10 @@ const WORDS = {
     limits: "Limits",
     privacy: "Privacy",
     noted:
-      "This server keeps no log, and doesn't write down who asks. To count requests it remembers internet addresses for up to an hour, only in memory. To share the sources fairly, it notes when one of 64 groups of addresses made it ask one. A note counts for an hour, and is deleted within two, or later if nobody asks for anything new. What's deleted can still be restored for up to 30 days by whoever runs this server, from Cloudflare's own backup. The sources are told what's looked up, and not who asks. The company behind your assistant sees your questions and the answers.",
+      "This server keeps no log, and doesn't write down who asks. To count requests it remembers internet addresses for up to an hour, only in memory.",
+    groups: "To share the sources fairly, it notes when one of 64 groups of addresses made it ask one. A note counts for an hour, and is deleted within two, or later if nobody asks for anything new.",
+    others:
+      "What's deleted can still be restored for up to 30 days by whoever runs this server, from Cloudflare's own backup. The sources are told what's looked up, and not who asks. The company behind your assistant sees your questions and the answers.",
     runs: "Who runs this server, and your rights",
     rights: "/privacy",
     own: "Your own copy",
@@ -72,7 +75,10 @@ const WORDS = {
     limits: "Rajoitukset",
     privacy: "Yksityisyys",
     noted:
-      "Tämä palvelin ei pidä lokia eikä kirjoita muistiin, kuka kysyy. Pyyntöjen laskemista varten se muistaa IP-osoitteet enintään tunnin, vain keskusmuistissa. Jotta hakuja riittää kaikille, se merkitsee muistiin, milloin jokin 64 osoiteryhmästä on aiheuttanut haun lähteestä. Merkintä on voimassa tunnin, ja se poistetaan kahden tunnin kuluessa tai myöhemmin, jos kukaan ei kysy mitään uutta. Palvelimen ylläpitäjä voi palauttaa poistetut tiedot Cloudflaren omasta varmuuskopiosta vielä enintään 30 päivän ajan. Lähteet näkevät, mitä haetaan, mutta eivät sitä, kuka kysyy. Avustajasi tekijä näkee kysymyksesi ja vastaukset.",
+      "Tämä palvelin ei pidä lokia eikä kirjoita muistiin, kuka kysyy. Pyyntöjen laskemista varten se muistaa IP-osoitteet enintään tunnin, vain keskusmuistissa.",
+    groups: "Jotta hakuja riittää kaikille, se merkitsee muistiin, milloin jokin 64 osoiteryhmästä on aiheuttanut haun lähteestä. Merkintä on voimassa tunnin, ja se poistetaan kahden tunnin kuluessa tai myöhemmin, jos kukaan ei kysy mitään uutta.",
+    others:
+      "Palvelimen ylläpitäjä voi palauttaa poistetut tiedot Cloudflaren omasta varmuuskopiosta vielä enintään 30 päivän ajan. Lähteet näkevät, mitä haetaan, mutta eivät sitä, kuka kysyy. Avustajasi tekijä näkee kysymyksesi ja vastaukset.",
     runs: "Kuka tätä palvelinta ylläpitää, ja mitkä ovat oikeutesi",
     rights: "/fi/privacy",
     own: "Oma kopio",
@@ -84,6 +90,8 @@ type Part = { heading: string; level: 1 | 2 } | { text: string } | { address: st
 
 /** None at all means the whole of Finland */
 const places: { fi: string }[] = about.places;
+/** Of a source that's alike for everybody nobody has a share, and nothing is noted */
+const notes = SOURCES.some(({ alike }) => !alike);
 
 function parts(language: Language, origin: string, home?: string): Part[] {
   const w = WORDS[language];
@@ -99,7 +107,7 @@ function parts(language: Language, origin: string, home?: string): Part[] {
     ...section(w.cannot, { list: about.cannot[language] }),
     ...section(w.sources, { list: about.sources.map((s) => `[${s.name}](${s.url}): ${s.covers[language]}. ${s.licence[language]}`) }),
     ...section(w.limits, { text: about.limits[language] }),
-    ...section(w.privacy, { text: `${w.noted} ${KEPT[language]}` }),
+    ...section(w.privacy, { text: [w.noted, ...(notes ? [w.groups] : []), w.others, KEPT[language]].join(" ") }),
     ...(rights ? [{ text: `[${w.runs}](${rights})` }] : []),
     ...section(w.own, { text: w.copy }),
   ];

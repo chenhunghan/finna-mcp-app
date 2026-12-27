@@ -9,7 +9,7 @@ import { describe, expect, test } from "vitest";
 import about from "../../../public.json" with { type: "json" };
 import { callerOf } from "../../../src/public/caller.ts";
 import { LastHour, MOST_KB, REPOSITORY } from "../../../src/public/limits.ts";
-import { MOST } from "../../../src/public/own.ts";
+import { MOST, SOURCES } from "../../../src/public/own.ts";
 import { page } from "../../../src/public/pages.ts";
 import { HEADERS, publicServer } from "../../support/public.ts";
 import { onDisk, until } from "../../support/setup.ts";
@@ -308,9 +308,9 @@ test("nothing about who asks is written or logged, also when Cloudflare ends the
   expect(at.logs).toEqual([]);
   await at.mf.dispose();
   const saved = onDisk(at.folder);
-  // Somebody asked a source, and only a number between 0 and 63 says who
+  // Somebody asked a source, and only a number between 0 and 63 says who. Of one that's alike for everybody, nothing does
   const groups = names(at.folder).filter((name) => / by /.test(name));
-  expect(groups.length).toBeGreaterThan(0);
+  expect(groups.length > 0).toBe(SOURCES.some(({ alike }) => !alike));
   for (const name of groups) expect(name).toMatch(/^times asked \S+ by [1-6]?\d$/);
   for (const from of [...addresses, "2001:db8:1"]) {
     const hash = createHash("sha256").update(from).digest();

@@ -12,8 +12,11 @@ const ONE = "192.0.2.1";
 /** Others, each in another of the 64 groups */
 const OTHERS = Array.from({ length: 250 }, (_, i) => `198.51.100.${i}`).filter((a, i, all) => groupOf(a) !== groupOf(ONE) && all.findIndex((b) => groupOf(b) === groupOf(a)) === i);
 const MINUTE = 60_000;
+type Source = { id: string; name: string; most: number };
 /** Of one that's alike for everybody nobody has a share */
-const SHARED = SOURCES.filter((source) => !source.alike) as { id: string; name: string; most: number }[];
+const OWN = SOURCES.filter((source) => !source.alike) as Source[];
+/** A project may have none, but the next source it gets may need one */
+const SHARED = OWN.length ? OWN : [{ id: "made-up.example", name: "This source", most: 12 }];
 /** What people are told about it */
 const told = async () => {
   const said = (language: string) => page(new Request("https://some.example.com/", { headers: { Accept: "text/markdown", "Accept-Language": language } })).text();
@@ -90,7 +93,7 @@ describe.each(SHARED)("$name, asked at most $most times an hour", (source) => {
   });
 });
 
-test.each((SOURCES as (typeof SHARED)[number][]).filter((source) => !SHARED.includes(source)))("$name, alike for everybody, is asked for the first who needs it, and never more than $most times an hour", async (source) => {
+test.each((SOURCES as Source[]).filter((source) => !OWN.includes(source)))("$name, alike for everybody, is asked for the first who needs it, and never more than $most times an hour", async (source) => {
   const at = sharing();
   const used = `${source.name} has been asked ${source.most} times in the last hour, the most this server does. It can go on after 09:00.`;
   expect(await at.all(source, ONE)).toEqual([source.most, used]);
@@ -201,6 +204,7 @@ test("when somebody asked is deleted within two hours, once anybody asks for som
   await at.ask(second, OTHERS[0]!);
   expect(at.written()).not.toContain(String(start));
   expect(at.written()).not.toContain(` by ${groupOf(ONE)}"`);
+  if (!OWN.length) return;
   const { en, fi, security } = await told();
   expect(en).toContain("A note counts for an hour, and is deleted within two, or later if nobody asks for anything new.");
   expect(fi).toContain("Merkintä on voimassa tunnin, ja se poistetaan kahden tunnin kuluessa tai myöhemmin, jos kukaan ei kysy mitään uutta.");
@@ -211,6 +215,8 @@ test("an address is one of 64, and no more can be told from it, as the page says
   const groups = new Set(Array.from({ length: 5_000 }, (_, i) => groupOf(`10.0.${i >> 8}.${i & 255}`)));
   expect([groups.size, Math.min(...groups), Math.max(...groups)]).toEqual([64, 0, 63]);
   const { en, fi, security } = await told();
+  // One that notes nothing doesn't say that it does
+  if (!OWN.length) return expect([en, fi].join()).not.toMatch(/groups of|osoiteryhm/);
   expect(en).toContain(`when one of ${groups.size} groups of addresses made it ask one.`);
   // Not every server keeps what would show it
   for (const [said] of KEPT.en.matchAll(/which of the \d+ groups/g)) expect(said).toBe(`which of the ${groups.size} groups`);
