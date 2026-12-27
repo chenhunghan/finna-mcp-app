@@ -84,7 +84,7 @@ function registerSearch(server: McpServer, o: CatalogueOptions): void {
       if (refused) return said(refused, true);
       const page = args.page ?? 1;
       try {
-        const { total, records, unread } = await search(o.get, {
+        const { total, records, unread, oclc } = await search(o.get, {
           text: args.text,
           page,
           limit: LIMIT,
@@ -103,7 +103,7 @@ function registerSearch(server: McpServer, o: CatalogueOptions): void {
         const lines = records.map((r) => [r.record, r.author ? `${r.title} / ${r.author}` : r.title, r.year, r.kind, r.language, r.library && (r.others ? `${r.library} +${r.others}` : r.library)].filter(Boolean).join(" | "));
         return said(
           [
-            `${total} found in ${where}, ${first}-${last} here${last < total ? ` (page ${page + 1} has more)` : ""}.${unread ? ` ${unread} of these couldn't be read, and aren't shown.` : ""} Record id | title / author | year | kind | language${library ? "" : " | a library that has it, and +N more records of it: library_title names the libraries that Finna knows to have it"}. Source: Finna.fi.`,
+            `${total} found in ${where}, ${first}-${last} here${last < total ? ` (page ${page + 1} has more)` : ""}.${unread ? ` ${unread} of these couldn't be read, and aren't shown.` : ""} Record id | title / author | year | kind | language${library ? "" : " | a library that has it, and +N more records of it: library_title names the libraries that Finna knows to have it"}. Source: Finna.fi${oclc ? ", OCLC" : ""}.`,
             ...lines,
           ].join("\n"),
         );

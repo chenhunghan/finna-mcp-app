@@ -1,5 +1,5 @@
 /** A search in Finna's open catalogue. */
-import { ask, CatalogueError, field, listOf, nameOf, textOf, unreadable, type Get } from "./ask.js";
+import { ask, CatalogueError, field, fromOclc, listOf, nameOf, textOf, unreadable, type Get } from "./ask.js";
 import { libraryById, type Language } from "./libraries.js";
 
 export const KINDS = {
@@ -46,6 +46,8 @@ export interface Results {
   records: Found[];
   /** So many more were on this page, in a form that isn't known */
   unread: number;
+  /** A part of them comes from OCLC, who should be named then */
+  oclc: boolean;
 }
 
 export async function search(get: Get, q: Query): Promise<Results> {
@@ -57,13 +59,13 @@ export async function search(get: Get, q: Query): Promise<Results> {
     limit: String(q.limit),
     page: String(q.page),
     "filter[]": [library && `building:"${library.building}"`, !library && q.onlyLibraries && 'sector_str_mv:"0/lib/"', q.kind && `format:"${KINDS[q.kind]}"`, q.language && `language:"${q.language}"`].filter((f) => typeof f === "string"),
-    "field[]": ["id", "title", "nonPresenterAuthors", "year", "formats", "languages", ...(library ? [] : ["buildings", "dedupIds"])],
+    "field[]": ["id", "title", "nonPresenterAuthors", "year", "formats", "languages", "oclc", ...(library ? [] : ["buildings", "dedupIds"])],
   };
   return ask(get, "search", q.answerIn, params, ({ total, records }) => {
     const found = records.map((raw) => row(raw, !library)).filter((r) => r !== undefined);
     // It says that there are some, and gives none
     if (!found.length && total > (q.page - 1) * q.limit) throw unreadable();
-    return { total, records: found, unread: records.length - found.length };
+    return { total, records: found, unread: records.length - found.length, oclc: records.some(fromOclc) };
   });
 }
 

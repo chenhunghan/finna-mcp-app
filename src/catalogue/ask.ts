@@ -79,3 +79,5 @@ export const field = (raw: unknown, name: string): unknown => (typeof raw === "o
 /** Finna's name for a code of its own, such as "Helmet-kirjastot" for "0/Helmet/" */
 export const nameOf = (raw: unknown): string | undefined => textOf(field(raw, "translated"));
 export const listOf = (raw: unknown): unknown[] => (Array.isArray(raw) ? raw : []);
+/** Whether a part of this record comes from OCLC, who asks to be named then */
+export const fromOclc = (record: unknown): boolean => listOf(field(record, "oclc")).length > 0;

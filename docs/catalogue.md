@@ -8,7 +8,7 @@ From the [terms of use](https://www.kiwi.fi/spaces/Finna/pages/53839699/Finna+AP
 
 - No registration. The National Library may ask for one later, to limit the load.
 - The data is under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Pictures and other things that a record links to aren't: each has terms of its own. So nothing here gives pictures.
-- They ask, without requiring it, that Finna.fi, the organisations that made the data, and OCLC are named. Each answer ends with that.
+- They ask, without requiring it, that Finna.fi, the organisations that made the data, and OCLC are named. Each answer that shows a title does it.
 - They name no number of requests. A page of results has 100 at most.
 
 ## Searching
@@ -17,6 +17,7 @@ From the [terms of use](https://www.kiwi.fi/spaces/Finna/pages/53839699/Finna+AP
 - Nothing found is `{"resultCount":0,"status":"OK"}`, without `records`.
 - "All" has what museums and archives have too. `sector_str_mv:"0/lib/"` keeps to libraries. For "rautatieasema" that leaves 4,839 of 33,322 hits: most of the others are pictures.
 - Finna joins the records of one edition from many libraries, and gives one of them. `dedupIds` has all of their ids, only in a search. With a library's filter, the record is that library's own.
+- `oclc` of a record tells that a part of it comes from OCLC. It was empty in all that have been seen, so its form is a guess.
 - `lookfor` understands operators and names of fields, such as `id:"…"`.
 
 ## One title

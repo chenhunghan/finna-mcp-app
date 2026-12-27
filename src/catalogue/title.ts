@@ -1,5 +1,5 @@
 /** One title's own record in Finna's open catalogue, and which libraries have it. */
-import { ask, CatalogueError, field, listOf, nameOf, textOf, unreadable, type Get } from "./ask.js";
+import { ask, CatalogueError, field, fromOclc, listOf, nameOf, textOf, unreadable, type Get } from "./ask.js";
 import { LIBRARIES, titleAddress, type Language } from "./libraries.js";
 
 export interface Title {
@@ -22,7 +22,7 @@ export interface Title {
   places: string[];
   /** Its page for people */
   address: string;
-  /** A part of the record comes from OCLC, who should be named then */
+  /** A part of the record comes from there */
   oclc: boolean;
   /** Which of these the record has in a form that isn't known, wholly or in part */
   unread: string[];
@@ -86,7 +86,7 @@ function titleIn(raw: unknown): Title {
     ...(library && { library }),
     places: placesIn(buildings),
     address: place ? titleAddress(place, id) : FINNA + encodeURIComponent(id),
-    oclc: listOf(field(raw, "oclc")).length > 0,
+    oclc: fromOclc(raw),
     unread: [...unread],
   };
 }

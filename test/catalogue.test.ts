@@ -18,6 +18,7 @@ describe("the catalogue", () => {
     expect(await search(get(c), { ...query, text: "kissa kuu", in: "title", library: "helmet", kind: "audiobook", language: "fin" })).toEqual({
       total: 1,
       unread: 0,
+      oclc: false,
       records: [{ record: "helmet.301", title: "Kissa ja kuu", author: "Saari, Emma", year: "2025", kind: "Äänikirja", language: "fin" }],
     });
     const [q] = c.queries;
@@ -50,7 +51,7 @@ describe("the catalogue", () => {
   });
 
   it("finds nothing without failing", async () => {
-    expect(await search(get(new FakeCatalogue()), { ...query, text: "eiole" })).toEqual({ total: 0, records: [], unread: 0 });
+    expect(await search(get(new FakeCatalogue()), { ...query, text: "eiole" })).toEqual({ total: 0, records: [], unread: 0, oclc: false });
   });
 
   it.each([
@@ -81,7 +82,7 @@ describe("the catalogue", () => {
   it("copes with fields in another form, and counts the records that it can't read", async () => {
     const c = new FakeCatalogue();
     c.instead = () => JSON.stringify({ status: "OK", resultCount: 3, records: [{ id: "a.1", title: ["x"], nonPresenterAuthors: "x", year: 1999, formats: {}, languages: null, buildings: [null], dedupIds: "x" }, { title: "Ilman tunnusta" }, { id: "a.2", title: "Ki\u00adrja\u0000 \n\t x\u202e" }] });
-    expect(await search(get(c), { ...query, text: "kissa" })).toEqual({ total: 3, unread: 1, records: [{ record: "a.1", title: "(no title)", year: "1999" }, { record: "a.2", title: "Kirja x" }] });
+    expect(await search(get(c), { ...query, text: "kissa" })).toEqual({ total: 3, unread: 1, oclc: false, records: [{ record: "a.1", title: "(no title)", year: "1999" }, { record: "a.2", title: "Kirja x" }] });
   });
 
   it("depends on nothing about accounts", () => {
@@ -226,6 +227,14 @@ describe("in a server of its own, without a sign-in", () => {
       vaski.77 | Kuun kissat | 2019 | Video | swe, fin | Vaski-kirjastot
       museo.kuva/1:2 | Kissa portailla | 1930 | Kuva | Keksitty museo"
     `);
+  });
+
+  it("names OCLC when a part of what's shown comes from there", async () => {
+    const { c, search } = await alone();
+    for (const library of ["vaski", "all"]) expect(await search({ text: "kissat", library })).toContain(" Source: Finna.fi.\n");
+    c.records.find((r) => r.id === "vaski.77")!["oclc"] = ["(OCoLC)2"];
+    for (const library of ["vaski", "all"]) expect(await search({ text: "kissat", library })).toContain(" Source: Finna.fi, OCLC.\n");
+    expect(await search({ text: "veljestä" })).toContain(" Source: Finna.fi.\n");
   });
 
   it("takes empty texts and nulls for what isn't given", async () => {
