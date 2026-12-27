@@ -178,7 +178,8 @@ export class Gate {
     try {
       if (!this.count(source).ok) return undefined;
       const got = await this.request(source, source.plain);
-      return "status" in got ? { ms: 0 } : got;
+      if (!("status" in got)) return got;
+      return { ms: got.status === 200 ? 0 : AWAY };
     } catch (err) {
       // This caller's share is used up
       if (err instanceof Tell) return undefined;

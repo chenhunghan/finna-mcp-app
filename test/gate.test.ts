@@ -207,6 +207,8 @@ describe("a failure", () => {
     ["an error, and too many requests", { status: 500 }, { status: 429, headers: { "retry-after": "7200" } }, 2 * HOUR],
     ["an error, and a refusal", { status: 500 }, { status: 403 }, HOUR],
     ["a refusal, and an error", { status: 403 }, { status: 500 }, HOUR],
+    ["a refusal, and a page that isn't there", { status: 403 }, { status: 404 }, HOUR],
+    ["a refusal, and a way elsewhere", { status: 403 }, { status: 302, headers: { location: "https://www.finna.fi/" } }, HOUR],
   ])("on both the question and what's asked to find out more leaves Finna alone for the longer of the two: %s", async (_, first, check, ms) => {
     const at = program();
     at.hosts.instead = (heard) => (isPlain(heard) ? check : first);
