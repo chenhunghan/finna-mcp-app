@@ -66,6 +66,10 @@ function titleIn(raw: unknown): Title {
     return all.filter((it) => it !== undefined);
   };
   const texts = (name: string, value: unknown, one: (raw: unknown) => string | undefined = textOf): string[] => [...new Set(each(name, value, one))];
+  const person = (one: unknown): Person | undefined => {
+    const name = textOf(field(one, "name"));
+    return name ? { name, did: each("authors", field(one, "role"), textOf).join(", ") || undefined } : undefined;
+  };
   const [year] = texts("year", field(raw, "year"));
   const formats = texts("kind", field(raw, "formats"), nameOf);
   const buildings = listOf(field(raw, "buildings"));
@@ -79,9 +83,9 @@ function titleIn(raw: unknown): Title {
     publishers: texts("publisher", field(raw, "publishers")).map((name) => name.replace(/\s*[,:;]$/, "")),
     ...(year && { year }),
     languages: texts("languages", field(raw, "languages")),
-    series: texts("series", field(raw, "series"), (one) => [textOf(one) ?? textOf(field(one, "name")), textOf(field(one, "additional"))].filter(Boolean).join(" ") || undefined),
+    series: texts("series", field(raw, "series"), (one) => textOf(one) ?? (["name", "additional"].flatMap((part) => each("series", field(one, part), textOf)).join(" ") || undefined)),
     isbns: [...new Set(each("ISBN", field(raw, "isbns"), isbnsIn).flat())],
-    subjects: subjects(texts("subjects", field(raw, "subjects"), (one) => listOf(one).map(textOf).filter(Boolean).join(" – ") || textOf(one))),
+    subjects: subjects(texts("subjects", field(raw, "subjects"), (one) => each("subjects", one, textOf).join(" – ") || undefined)),
     summary: texts("summary", field(raw, "summary")),
     ...(library && { library }),
     places: placesIn(buildings),
@@ -103,10 +107,6 @@ function isbnsIn(raw: unknown): string[] | undefined {
 interface Person {
   name: string;
   did: string | undefined;
-}
-function person(raw: unknown): Person | undefined {
-  const name = textOf(field(raw, "name"));
-  return name ? { name, did: textOf(field(raw, "role")) } : undefined;
 }
 /** Some are there twice, once with what they did and once without */
 function people(all: Person[]): string[] {

@@ -166,6 +166,23 @@ describe("one title", () => {
     await expect(title(get(c), "helmet.300", "fi")).rejects.toThrow(why);
   });
 
+  it.each([
+    ["subjects", { subjects: [["kissat", {}], ["Kuu"]] }, { subjects: ["kissat", "Kuu"] }],
+    ["series", { series: [{ name: "Kuun kirjat", additional: {} }] }, { series: ["Kuun kirjat"] }],
+    ["series", { series: [{ name: {}, additional: "2" }] }, { series: ["2"] }],
+    ["authors", { nonPresenterAuthors: [{ name: "Saari, Emma", role: {} }] }, { authors: ["Saari, Emma"] }],
+  ])("says so when only a part of one of its %s can't be read", async (name, fields, read) => {
+    const c = new FakeCatalogue();
+    c.instead = () => JSON.stringify({ status: "OK", resultCount: 1, records: [{ id: "a.1", title: "Kirja", ...fields }] });
+    expect(await title(get(c), "a.1", "fi")).toMatchObject({ ...read, unread: [name] });
+  });
+
+  it("takes what's empty or not there for nothing, and not for unreadable", async () => {
+    const c = new FakeCatalogue();
+    c.instead = () => JSON.stringify({ status: "OK", resultCount: 1, records: [{ id: "a.1", title: "Kirja", series: [{ name: "Kuun kirjat", additional: "" }, { name: "Toinen", additional: null }, "Kolmas"], nonPresenterAuthors: [{ name: "Saari, Emma", role: "" }, { name: "Niemi, Olli" }], subjects: ["kissat"] }] });
+    expect(await title(get(c), "a.1", "fi")).toMatchObject({ series: ["Kuun kirjat", "Toinen", "Kolmas"], authors: ["Saari, Emma", "Niemi, Olli"], subjects: ["kissat"], unread: [] });
+  });
+
   it("isn't made up from an empty answer", async () => {
     const c = new FakeCatalogue();
     for (const body of ['{"status":"OK","resultCount":0}', '{"status":"OK","resultCount":1,"records":[{"title":"x"}]}']) {
