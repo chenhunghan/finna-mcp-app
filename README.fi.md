@@ -56,7 +56,7 @@ Useaa korttia samalla tilillä ei ole vielä kokeiltu oikeassa kirjastossa. Vert
 | Tilisi kaikkien korttien lainat ja eräpäivät | `library_loans` |
 | Varaukset: mikä on noudettavissa ja missä | `library_reservations` |
 | Aineistohaku, ja missä kirja on hyllyssä | `library_search`, `library_availability` |
-| Yksi teos: kuka sen on kirjoittanut ja kääntänyt, mistä se kertoo ja missä kirjastoissa sitä on | `library_title` |
+| Yksi teos: kuka sen on kirjoittanut ja kääntänyt, mistä se kertoo ja missä kirjastoissa sitä on Finnan tietojen mukaan | `library_title` |
 | Joidenkin tai kaikkien lainojen uusiminen | `library_renew` |
 | Varaaminen, varauksen poistaminen, noutopaikan vaihto | `library_reserve`, `library_cancel_reservation`, `library_change_pickup` |
 | Maksut | `library_fees` |

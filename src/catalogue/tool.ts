@@ -103,7 +103,7 @@ function registerSearch(server: McpServer, o: CatalogueOptions): void {
         const lines = records.map((r) => [r.record, r.author ? `${r.title} / ${r.author}` : r.title, r.year, r.kind, r.language, r.library && (r.others ? `${r.library} +${r.others}` : r.library)].filter(Boolean).join(" | "));
         return said(
           [
-            `${total} found in ${where}, ${first}-${last} here${last < total ? ` (page ${page + 1} has more)` : ""}.${unread ? ` ${unread} of these couldn't be read, and aren't shown.` : ""} Record id | title / author | year | kind | language${library ? "" : " | a library that has it, and +N more records of it: library_title names all the libraries"}. Source: Finna.fi.`,
+            `${total} found in ${where}, ${first}-${last} here${last < total ? ` (page ${page + 1} has more)` : ""}.${unread ? ` ${unread} of these couldn't be read, and aren't shown.` : ""} Record id | title / author | year | kind | language${library ? "" : " | a library that has it, and +N more records of it: library_title names the libraries that Finna knows to have it"}. Source: Finna.fi.`,
             ...lines,
           ].join("\n"),
         );
@@ -119,7 +119,7 @@ function registerTitle(server: McpServer, o: CatalogueOptions): void {
     "library_title",
     {
       title: "One title",
-      description: `What the open catalogue says about one title: authors, publisher, year, languages, series, ISBN, subjects, a summary if there is one, every library that has this edition, and the address of its page. ${o.more?.shelf ?? "It can't tell whether a copy is on the shelf now: give the user the address for that."} For another library's branches and page, search in that library and use the id from there.`,
+      description: `What the open catalogue says about one title: authors, publisher, year, languages, series, ISBN, subjects, a summary if there is one, the libraries that Finna knows to have this edition, and the address of its page. ${o.more?.shelf ?? "It can't tell whether a copy is on the shelf now: give the user the address for that."} For another library's branches and page, search in that library and use the id from there.`,
       inputSchema: z.object({ record: z.string().min(3).max(300).describe("Record id from library_search, or the address of a title's page on finna.fi") }),
       annotations: { title: "One title", readOnlyHint: true, openWorldHint: true },
     },
@@ -144,7 +144,7 @@ function registerTitle(server: McpServer, o: CatalogueOptions): void {
 /** The first ones, and how many more there are */
 const some = (all: string[], most = MOST.names, between = "; "): string => all.slice(0, most).join(between) + (all.length > most ? `${between}and ${all.length - most} more` : "");
 
-/** `others`: the names of all the libraries with it, or why they aren't known */
+/** `others`: the names of the libraries that Finna knows to have it, or why they aren't known */
 function described(t: Title, others: string[] | string, shelf: string): string {
   const summary = t.summary.join(" ");
   // By the names that `unread` has
@@ -169,7 +169,7 @@ function described(t: Title, others: string[] | string, shelf: string): string {
     typeof others === "string"
       ? `Which other libraries have it couldn't be looked up. ${others}`
       : rest.length
-        ? `${rest.length} other${rest.length === 1 ? " has" : "s have"} this edition: ${rest.join(", ")}.`
+        ? `${rest.length} other${rest.length === 1 ? " has" : "s have"} this edition: ${rest.join(", ")}. Finna can miss some: to be sure of one library, search in it.`
         : "Finna joins no other library's record with this one. Another library can still have it, or another edition: library_search finds those.",
     `Its page: ${t.address}`,
     shelf,

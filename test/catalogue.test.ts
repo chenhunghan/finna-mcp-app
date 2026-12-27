@@ -220,7 +220,7 @@ describe("in a server of its own, without a sign-in", () => {
     expect(c.queries).toHaveLength(1);
     expect(c.queries[0]!.get("lng")).toBe("sv");
     expect(await search({ text: "kissa" })).toMatchInlineSnapshot(`
-      "4 found in all of Finna, 1-4 here. Record id | title / author | year | kind | language | a library that has it, and +N more records of it: library_title names all the libraries. Source: Finna.fi.
+      "4 found in all of Finna, 1-4 here. Record id | title / author | year | kind | language | a library that has it, and +N more records of it: library_title names the libraries that Finna knows to have it. Source: Finna.fi.
       helmet.300 | Kissa ja kuu / Saari, Emma | 2024 | Kirja | fin | Helmet-kirjastot +2
       helmet.301 | Kissa ja kuu / Saari, Emma | 2025 | Äänikirja | fin | Helmet-kirjastot
       vaski.77 | Kuun kissat | 2019 | Video | swe, fin | Vaski-kirjastot
@@ -251,7 +251,7 @@ describe("in a server of its own, without a sign-in", () => {
     expect(await search({ text: "portailla" })).toBe("Nothing found in all of Finna's libraries. Try fewer words. Museums and archives aren't searched here: https://www.finna.fi does that.");
   });
 
-  it("describes a title, with every library that has it", async () => {
+  it("describes a title, with the libraries that Finna knows to have it", async () => {
     const { title, c } = await alone();
     expect(await title("https://helmet.finna.fi/Record/helmet.300")).toMatchInlineSnapshot(`
       "Kissa ja kuu | Kirja | helmet.300
@@ -265,7 +265,7 @@ describe("in a server of its own, without a sign-in", () => {
       Summary: Kissa lähtee kuuhun. Se ei palaa yksin.
       COULDN'T BE READ, or not all of it: ISBN. Its page has it.
       Helmet-kirjastot has it, by the catalogue in: Espoo, Pasila, Oodi.
-      2 others have this edition: Vaski-kirjastot, Oulun yliopisto.
+      2 others have this edition: Vaski-kirjastot, Oulun yliopisto. Finna can miss some: to be sure of one library, search in it.
       Its page: https://helmet.finna.fi/Record/helmet.300
       Whether a copy is on the shelf now isn't known here: its page says it.
       Source: Finna.fi, Helmet-kirjastot."
@@ -334,6 +334,15 @@ describe("in a server of its own, without a sign-in", () => {
   it("never shows another error's text, which could hold what was asked", async () => {
     const { title, search } = await alone({ get: async (url) => Promise.reject(new Error(url)) });
     for (const text of [await title("helmet.300"), await search({ text: "kissa" })]) expect(text).toBe("Finna's catalogue doesn't answer. Try again in a few minutes.");
+  });
+
+  it("never promises every library that has a title, because Finna can miss some", async () => {
+    const { client, title, search } = await alone();
+    const { tools } = await client.listTools();
+    expect(tools.find((t) => t.name === "library_title")!.description).toContain("the libraries that Finna knows to have this edition");
+    const [en, fi] = ["README.md", "README.fi.md"].map((file) => readFileSync(join(import.meta.dirname, "..", file), "utf8").split("\n").find((line) => line.endsWith("| `library_title` |"))!);
+    expect([en, fi]).toEqual([expect.stringContaining("Finna knows"), expect.stringContaining("Finnan tietojen mukaan")]);
+    for (const text of [JSON.stringify(tools), await search({ text: "kissa" }), await title("helmet.300"), await title("helmet.301"), en]) expect(text).not.toMatch(/every library|all (of )?the libraries/i);
   });
 
   it("names only its own tools", async () => {

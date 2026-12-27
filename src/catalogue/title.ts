@@ -129,7 +129,8 @@ function placesIn(buildings: unknown[]): string[] {
 }
 
 /**
- * Every library with the same edition, by Finna's own joining of their records.
+ * The libraries with the same edition, by Finna's own joining of their records.
+ * It can miss some, whose records differ.
  * Empty when it joins no other library's record with this one, which doesn't
  * mean that no other library has the title.
  */
