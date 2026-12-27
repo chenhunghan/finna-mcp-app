@@ -4,7 +4,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: ["test/built/**/*.test.ts"],
-    globalSetup: "test/built/build.ts",
+    globalSetup: "test/support/build.ts",
     testTimeout: 60_000,
     hookTimeout: 60_000,
     // Each starts servers and a browser

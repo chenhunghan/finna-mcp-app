@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
 import { CARD } from "../support/visit.js";
-import { COMMAND } from "./build.js";
+import { COMMAND } from "../support/build.js";
 import { PIN, browserAt, running, startComputer, until, type Computer } from "./computer.js";
 
 let computer: Computer;

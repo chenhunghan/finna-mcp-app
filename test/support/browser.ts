@@ -9,13 +9,16 @@ export const OFFLINE: LaunchOptions = { args: ["--host-resolver-rules=MAP * ~NOT
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 
-export async function accessible(page: Page): Promise<void> {
+/** What WCAG 2.2 AA has against a page. */
+export async function wcagProblems(page: Page): Promise<string[]> {
   // Evaluated by the test, so the page's CSP doesn't apply to it
   await page.evaluate(axe);
-  const violations = await page.evaluate(async () => {
+  return page.evaluate(async () => {
     const { axe } = globalThis as unknown as { axe: { run(d: unknown, o: object): Promise<{ violations: { id: string; nodes: { html: string }[] }[] }> } };
     const found = await axe.run((globalThis as unknown as { document: unknown }).document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] });
     return found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" ")}`);
   });
-  expect(violations).toEqual([]);
+}
+export async function accessible(page: Page): Promise<void> {
+  expect(await wcagProblems(page)).toEqual([]);
 }

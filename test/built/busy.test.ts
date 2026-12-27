@@ -5,7 +5,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { page as pageOf, takesLong } from "../../src/html.js";
 import { wordsIn } from "../../src/words.js";
-import { OFFLINE, accessible } from "./browser.js";
+import { OFFLINE, accessible } from "../support/browser.js";
 
 let server: Server;
 let origin: string;
