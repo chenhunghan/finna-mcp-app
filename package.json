@@ -39,7 +39,7 @@
     "lint": "oxlint --deny-warnings",
     "test": "vitest run",
     "test:built": "vitest run --config vitest.built.config.ts",
-    "build:check": "wrangler deploy --dry-run --outdir dist/worker",
+    "build:check": "wrangler deploy --dry-run --outdir dist/worker && wrangler deploy --config wrangler.public.jsonc --dry-run --outdir dist/public",
     "build:local": "node scripts/build-local.mts",
     "prepack": "npm run build:local",
     "probe": "esbuild scripts/probe.mts --bundle --platform=node --format=esm --outfile=dist/probe.mjs --log-level=error && node dist/probe.mjs",

@@ -1,0 +1,287 @@
+/** The public server's way to Finna: how long a question can take, what a failure closes, and what's remembered of what people look for. */
+import { createHash } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import about from "../public.json" with { type: "json" };
+import { AWAY, FRESH, Gate, HOUR, LIMITS, MEMORY, PATIENCE } from "../src/data/gate.ts";
+import { KEPT, SOURCES } from "../src/public/own.ts";
+import { groupOf, turns } from "../src/public/sharing.ts";
+import type { Heard, Instead } from "./emulator/hosts.ts";
+import { memory, program } from "./support/setup.ts";
+
+const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
+const [{ most, plain }] = SOURCES as [(typeof SOURCES)[number]];
+const isPlain = ({ host, path }: Heard) => `https://${host}${path}` === plain;
+const search = (text: string) => ["library_search", { text }] as const;
+const title = (record: string) => ["library_title", { record }] as const;
+
+beforeEach(() => void vi.useFakeTimers({ now: Date.parse("2027-01-11T08:00:00+02:00") }));
+afterEach(() => void vi.useRealTimers());
+
+const wait = (ms: number) => new Promise<undefined>((resolve) => setTimeout(resolve, ms));
+/** The answer, and after how many seconds it came */
+async function timed<T>(asked: Promise<T>): Promise<T & { after: number }> {
+  const start = Date.now();
+  let after = -1;
+  void asked.finally(() => (after = (Date.now() - start) / SECOND)).catch(() => undefined);
+  // What takes no time first, so that the clock stands still for it
+  for (let i = 0; after < 0 && i < 1_200; i++) await vi.advanceTimersByTimeAsync(i < 5 ? 0 : 100);
+  return { ...(await asked), after };
+}
+/** One that takes no time */
+const now = async (at: ReturnType<typeof program>, question: readonly [string, Record<string, unknown>], from?: string) => (await timed(at.ask(...question, from))).text;
+
+describe("when Finna is slow or silent", () => {
+  /** So many different questions at once, each of somebody else, when each answer takes so long */
+  async function all(n: number, seconds: number, question: (i: number) => readonly [string, Record<string, unknown>] = (i) => search(`kissa ${i}`)) {
+    const at = program();
+    at.hosts.instead = () => wait(seconds * SECOND);
+    const asked = Array.from({ length: n }, (_, i) => timed(at.ask(...question(i), `192.0.2.${i}`)));
+    return { at, answers: await Promise.all(asked) };
+  }
+  const IDS = ["helmet.300", "helmet.301", "vaski.77", "vaski.4300", "oy.99300", "lumme.0", "lumme.1", "lumme.2"];
+
+  test("eight different questions with answers of 9 seconds: the first ones are answered, and the last one ends in 45", async () => {
+    const { answers, at } = await all(8, 9);
+    expect(answers.map(({ isError }) => isError)).toEqual([false, false, false, true, true, true, true, true]);
+    expect(Math.max(...answers.map(({ after }) => after))).toBeLessThanOrEqual(45);
+    for (const { text } of answers.slice(3)) expect(text).toBe("Finna wasn't asked, because the answers before took too long. Ask again in a minute.");
+    expect(at.hosts.heard).toHaveLength(3);
+  });
+
+  test.each([[8, 9], [8, 14.9], [8, 4], [3, 14.9], [12, 6]])("%i titles, which take two requests each, with answers of %d seconds", async (n, seconds) => {
+    const { answers } = await all(n, seconds, (i) => title(IDS[i % IDS.length]!));
+    expect(Math.max(...answers.map(({ after }) => after))).toBeLessThanOrEqual(45);
+    // The first one waits for nobody, and what it lacks it says
+    expect(answers[0]!.text).toMatch(/^Kissa ja kuu/);
+  });
+
+  test.each([1, 3, 12])("%i questions that get no answer end in half a minute, and Finna isn't asked for all of them", async (n) => {
+    const { answers, at } = await all(n, 1_000);
+    for (const { text, isError, after } of answers) {
+      expect(after).toBeLessThanOrEqual((2 * LIMITS.ms) / SECOND);
+      expect([isError, text]).toEqual([true, "Finna didn't answer this question. It's asked again after 08:03."]);
+    }
+    // One question, and one with nobody's words in it
+    expect(at.hosts.heard.map(isPlain)).toEqual([false, true]);
+  });
+
+  test("a question that has waited long enough doesn't begin to wait again", async () => {
+    const at = program();
+    at.hosts.instead = () => wait(14 * SECOND);
+    const slow = timed(at.ask(...search("kissa")));
+    const mine = timed(at.ask(...title("helmet.300"), "198.51.100.7"));
+    expect((await slow).after).toBe(14);
+    // Somebody whose turn comes before the title's second request
+    const other = timed(at.ask(...search("kuu"), "203.0.113.9"));
+    const { text, after } = await mine;
+    // 14 seconds in the queue and 14 for the title itself are more than its time
+    expect(after).toBeLessThanOrEqual(28.1);
+    expect(28 * SECOND).toBeGreaterThan(PATIENCE);
+    expect(text).toMatch(/^Kissa ja kuu[\s\S]*Which other libraries have it couldn't be looked up\. Finna wasn't asked, because the answers before took too long/);
+    expect((await other).isError).toBe(false);
+    expect(at.hosts.heard).toHaveLength(3);
+  });
+});
+
+describe("the queue", () => {
+  test("a question whose turn doesn't come in 40 seconds hears so, whatever holds up the queue", async () => {
+    const at = program();
+    at.hosts.instead = ({ path }) => wait(path.includes("hidas") ? 12 * SECOND : 1_000 * SECOND);
+    const all = ["hidas 1", "hidas 2", "hiljaa", "kissa"].map((text, i) => timed(at.ask(...search(text), `192.0.2.${i}`)));
+    // The third one begins after 24 seconds, gets no answer in 15, and then it's found out that nobody does
+    const after = (await Promise.all(all)).map((answer) => Math.round(answer.after));
+    expect(after).toEqual([12, 24, 40, 40]);
+    expect(at.hosts.heard).toHaveLength(4);
+  });
+
+  test("the same question of one caller is asked once, also twice at the same time, and a known answer waits for nobody", async () => {
+    const at = program();
+    await now(at, search("kuu"));
+    at.hosts.instead = () => wait(5 * SECOND);
+    const [one, two, known] = await Promise.all([timed(at.ask(...search("kissa"))), timed(at.ask(...search("kissa"))), timed(at.ask(...search("kuu")))]);
+    expect(two.text).toBe(one.text);
+    expect(known.after).toBeLessThan(1);
+    expect(at.hosts.heard).toHaveLength(2);
+  });
+});
+
+describe("a failure", () => {
+  /** Finna fails for what has this word in it, and answers everything else */
+  const only = (word: string, how: Instead | "hang up") => ({ path }: Heard) => (path.includes(word) ? how : undefined);
+  const NO: [string, Instead | "hang up", string, number][] = [
+    ["a refusal, as a firewall gives for some words", { status: 403 }, "turned this question away", HOUR],
+    ["an error", { status: 502 }, "answered this question with an error (502)", AWAY],
+    ["silence", "hang up", "didn't answer this question", AWAY],
+  ];
+
+  test.each(NO)("that comes from the words closes nothing for the others: %s", async (_, how, what, ms) => {
+    const at = program();
+    at.hosts.instead = only("koira", how);
+    // However often somebody tries
+    for (let i = 0; i < 5; i++) expect(await now(at, search(`koira ${i}`))).toBe(`Finna ${what}, but it answers others. Try other words, or the same again later.`);
+    expect(at.hosts.heard).toHaveLength(10);
+    vi.setSystemTime(Date.now() + ms - 1);
+    expect(await now(at, search("koira 0"))).toContain("the same again later");
+    expect(at.hosts.heard).toHaveLength(10);
+    expect(await now(at, search("kissa"), "198.51.100.7")).toContain("helmet.300");
+    vi.setSystemTime(Date.now() + 1);
+    at.hosts.instead = () => undefined;
+    expect(await now(at, search("koira 0"))).toContain("Nothing found");
+  });
+
+  test.each(NO)("that's Finna's own closes it for everybody for a while, after two requests: %s", async (_, how, what, ms) => {
+    const at = program();
+    at.hosts.instead = () => how;
+    const until = ms === HOUR ? "09:00" : "08:02";
+    for (const words of ["koira", "kissa", "kuu"]) expect(await now(at, search(words))).toBe(`Finna ${what}. It's asked again after ${until}.`);
+    expect(at.hosts.heard.map(isPlain)).toEqual([false, true]);
+    // Also after Cloudflare has ended the server
+    at.again();
+    at.hosts.instead = () => undefined;
+    vi.setSystemTime(Date.now() + ms - 1);
+    expect(await now(at, search("kissa"))).toContain(`It's asked again after ${until}.`);
+    expect(at.hosts.heard).toHaveLength(2);
+    vi.setSystemTime(Date.now() + 1);
+    expect(await now(at, search("kissa"))).toContain("helmet.300");
+  });
+
+  test("too many requests are never about the words: Finna is left alone at once, for as long as it says", async () => {
+    const at = program();
+    at.hosts.instead = () => ({ status: 429, headers: { "retry-after": "7200" } });
+    for (const words of ["kissa", "kuu"]) expect(await now(at, search(words))).toBe("Finna turned this question away. It's asked again after 10:00.");
+    expect(at.hosts.heard).toHaveLength(1);
+  });
+
+  test("closes nothing when the caller has no request left to find out whose it is", async () => {
+    const at = program();
+    for (let i = 1; i < most / 2; i++) await now(at, search(`kuu ${i}`));
+    at.hosts.instead = only("koira", { status: 500 });
+    expect(await now(at, search("koira"))).toContain("but it answers others");
+    expect(at.hosts.heard).toHaveLength(most / 2);
+    expect(await now(at, search("kissa"), "198.51.100.7")).toContain("helmet.300");
+  });
+
+  test("every request counts, also the one that finds out whose failure it is", async () => {
+    const at = program();
+    at.hosts.instead = only("koira", { status: 500 });
+    let n = 0;
+    while (!(await now(at, search(`koira ${n}`))).includes("have used their share")) n++;
+    expect(at.hosts.heard).toHaveLength(most / 2);
+    expect(n).toBe(most / 4);
+  });
+
+  test("of a title's second request leaves what the first one said, and the dearest question has three of the 50 requests that Cloudflare allows", async () => {
+    const at = program();
+    at.hosts.instead = only("local_ids", { status: 500 });
+    expect(await now(at, title("helmet.300"))).toMatch(/^Kissa ja kuu[\s\S]*Which other libraries have it couldn't be looked up\. Finna answered this question with an error \(500\), but it answers others\./);
+    expect(at.hosts.heard).toHaveLength(3);
+  });
+
+  test("a record that isn't there is an answer, and is looked for again soon", async () => {
+    const at = program();
+    expect(await now(at, title("helmet.999"))).toContain("couldn't load a record");
+    expect(await now(at, title("helmet.999"))).toContain("couldn't load a record");
+    expect(at.hosts.heard).toHaveLength(1);
+    vi.setSystemTime(Date.now() + AWAY);
+    await now(at, title("helmet.999"));
+    expect(at.hosts.heard).toHaveLength(2);
+  });
+});
+
+describe("what's remembered", () => {
+  const names = (at: ReturnType<typeof program>) => [...(at.gate as unknown as { answers: Map<string, unknown> }).answers.keys()];
+
+  test("an answer for up to 10 minutes, and only in memory, as the page says", async () => {
+    expect(FRESH / MINUTE).toBe(10);
+    expect(KEPT.en).toContain("stays only in memory, for up to 10 minutes, and only for the internet address that asked");
+    expect(KEPT.fi).toContain("säilyy vain keskusmuistissa, enintään 10 minuuttia, ja vain sitä IP-osoitetta varten, josta kysyttiin");
+    expect(about.limits.en).toContain("up to 10 minutes old");
+    expect(about.limits.fi).toContain("enintään 10 minuuttia vanha");
+    const at = program();
+    const first = await now(at, search("kissa"));
+    // Not under the words, also in memory
+    expect(names(at)).toEqual([expect.stringMatching(/^[\w-]{43}$/)]);
+    vi.setSystemTime(Date.now() + FRESH - 1);
+    expect(await now(at, search("kissa"))).toBe(first);
+    expect(at.hosts.heard).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 1);
+    await now(at, search("kissa"));
+    expect(at.hosts.heard).toHaveLength(2);
+    at.again();
+    await now(at, search("kissa"));
+    expect(at.hosts.heard).toHaveLength(3);
+  });
+
+  test("nobody else can find out what somebody has searched for: not by a quick answer, nor when there's no request left", async () => {
+    const [at, other] = [program(), "198.51.100.7"];
+    at.hosts.instead = ({ path }) => (path.includes("koira") ? { status: 403 } : wait(300));
+    const [mine, no] = [await timed(at.ask(...search("kissa"))), await now(at, search("koira"))];
+    vi.setSystemTime(Date.now() + 5 * MINUTE);
+    // Another caller waits as long as for anything, and reads what the first one read
+    const theirs = await timed(at.ask(...search("kissa"), other));
+    expect(theirs).toEqual(mine);
+    expect(theirs.after).toBeGreaterThanOrEqual(0.3);
+    expect(await now(at, search("koira"), other)).toBe(no);
+    // … and so does the first one again, only faster
+    expect(await timed(at.ask(...search("kissa")))).toEqual({ ...mine, after: 0 });
+    at.hosts.instead = () => undefined;
+    for (let i = 0; !(await now(at, search(`kuu ${i}`), other)).includes("have used their share"); i++);
+    const heard = at.hosts.heard.length;
+    await now(at, search("vain minä"));
+    const refused = await now(at, search("ei kukaan"), other);
+    expect(refused).toContain("have used their share");
+    expect(await now(at, search("vain minä"), other)).toBe(refused);
+    expect(at.hosts.heard).toHaveLength(heard + 1);
+  });
+
+  test("an answer that says nothing usable is asked for again soon", async () => {
+    const at = program();
+    at.hosts.instead = () => ({ body: "<html>Huoltokatko</html>" });
+    for (let i = 0; i < 2; i++) expect(await now(at, search("kissa"))).toContain("can't be read");
+    expect(at.hosts.heard).toHaveLength(1);
+    at.hosts.instead = () => undefined;
+    vi.setSystemTime(Date.now() + AWAY);
+    expect(await now(at, search("kissa"))).toContain("helmet.300");
+  });
+
+  test("the words are nowhere in the storage, readable or not, whatever comes of them", async () => {
+    const at = program();
+    const words = "yksityinen asia";
+    const how: (Instead | "hang up" | undefined)[] = [undefined, "hang up", { status: 403 }, { status: 500 }, { body: "<html>" }];
+    for (const [i, one] of how.entries()) {
+      at.hosts.instead = (heard) => (isPlain(heard) ? undefined : one);
+      await now(at, search(`${words} ${i}`));
+      await now(at, title(`helmet.${words.replace(" ", "")}${i}`));
+    }
+    expect(at.hosts.heard.filter(({ path }) => path.includes("yksityinen")).length).toBeGreaterThan(5);
+    const names = (JSON.parse(at.written()) as { name: string }[]).map((row) => row.name).sort();
+    expect(names).toEqual(["times asked finna", `times asked finna by ${groupOf("192.0.2.1")}`]);
+    // Nor when all of Finna rests
+    at.hosts.instead = () => ({ status: 403 });
+    await now(at, search(words));
+    expect((JSON.parse(at.written()) as { name: string }[]).map((row) => row.name).sort()).toEqual(["away finna", ...names]);
+    const written = at.written();
+    expect(written).not.toMatch(/yksityinen|asia|lookfor/);
+    for (const { path } of at.hosts.heard) for (const how of ["hex", "base64", "base64url"] as const) expect(written).not.toContain(createHash("sha256").update(`https://api.finna.fi${path}`).digest(how));
+  });
+
+  test("so many answers and no more, the oldest goes first, and none that's large", async () => {
+    let [sent, size] = [0, 1];
+    const gate = new Gate(memory().kept, async () => ({ status: 200, headers: {}, body: "x".repeat((sent++, size)) }), turns());
+    /** Whether it's asked for */
+    const asks = async (name: string): Promise<boolean> => {
+      const before = sent;
+      await gate.ask({ ...SOURCES[0]!, most: 10_000 }, name, () => true);
+      return sent > before;
+    };
+    for (let i = 0; i < MEMORY.answers; i++) await asks(`${i}`);
+    expect([await asks("0"), await asks(`${MEMORY.answers - 1}`)]).toEqual([false, false]);
+    await asks("one more");
+    expect([await asks("1"), await asks("one more"), await asks("0")]).toEqual([false, false, true]);
+    size = MEMORY.characters;
+    expect([await asks("large"), await asks("large")]).toEqual([true, false]);
+    size++;
+    expect([await asks("too large"), await asks("too large")]).toEqual([true, true]);
+  });
+});
