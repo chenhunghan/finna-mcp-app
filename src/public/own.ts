@@ -36,7 +36,7 @@ export const GAP = 500;
 /** What the page says about what's kept, beside what's true of every public server */
 export const KEPT = {
   en: "What you search for goes to Finna. This server never writes down the words or the answers, so its notes don't show what was looked up. An answer stays only in memory, for up to 10 minutes, and only for the internet address that asked. Many people's assistants can share one address: somebody who has the same one as you could tell by a quick answer that the same was searched for just before, but not by whom.",
-  fi: "Hakusanasi menevät Finnalle. Palvelin ei koskaan kirjoita hakusanoja tai vastauksia muistiin, joten merkinnöistä ei näe, mitä haettiin. Vastaus säilyy vain keskusmuistissa, enintään 10 minuuttia, ja vain sitä IP-osoitetta varten, josta kysyttiin. Monen ihmisen avustajilla voi olla sama osoite: joku, jolla on sama osoite kuin sinulla, voi nopeasta vastauksesta päätellä, että samaa haettiin juuri äsken, mutta ei sitä, kuka haki.",
+  fi: "Hakusanasi menevät Finnalle. Palvelin ei koskaan tallenna hakusanoja tai vastauksia, joten merkinnöistä ei näe, mitä haettiin. Vastaus on vain keskusmuistissa, enintään 10 minuuttia, ja vain sitä IP-osoitetta varten, josta kysyttiin. Monen ihmisen avustajilla voi olla sama osoite: joku, jolla on sama osoite kuin sinulla, voi nopeasta vastauksesta päätellä, että samaa haettiin juuri äsken, mutta ei sitä, kuka haki.",
 };
 
 const INSTRUCTIONS = `What Finnish libraries have: books, e-books, audiobooks, films, music and games, from Finna's open catalogue. Unofficial: neither Finna, the National Library of Finland nor any library made or approved this server.

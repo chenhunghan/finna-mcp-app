@@ -268,7 +268,7 @@ describe("what's remembered", () => {
   test("an answer for up to 10 minutes, and only in memory, as the page says", async () => {
     expect(FRESH / MINUTE).toBe(10);
     expect(KEPT.en).toContain("stays only in memory, for up to 10 minutes, and only for the internet address that asked");
-    expect(KEPT.fi).toContain("säilyy vain keskusmuistissa, enintään 10 minuuttia, ja vain sitä IP-osoitetta varten, josta kysyttiin");
+    expect(KEPT.fi).toContain("on vain keskusmuistissa, enintään 10 minuuttia, ja vain sitä IP-osoitetta varten, josta kysyttiin");
     expect(about.limits.en).toContain("up to 10 minutes old");
     expect(about.limits.fi).toContain("enintään 10 minuuttia vanha");
     const at = program();

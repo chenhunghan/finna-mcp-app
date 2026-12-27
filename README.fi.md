@@ -153,7 +153,7 @@ Täällä ei ole automaattisia päivityksiä. Kun haluat uuden version, suorita 
 
 ## Kaikille avoin palvelin
 
-Samassa koodissa on myös julkinen palvelin, jota kuka tahansa voi käyttää ilman PIN-koodia. Se hakee vain Finnan avoimista aineistotiedoista eikä tunne kenenkään kirjastokorttia: se ei näe lainoja, varauksia eikä sitä, mitä hyllyssä on. Oma kopiosi ei ole sellainen, eikä mikään asetus tee siitä sellaista. Julkisen palvelimen rajoitukset ovat kaikille yhteiset, joten vilkkaana hetkenä haku voi joutua odottamaan. Mitä se säilyttää ja mitä ei: [SECURITY.md](SECURITY.md#the-public-server) (englanniksi). Ohje sellaisen ylläpitoon: [wrangler.public.jsonc](wrangler.public.jsonc) (englanniksi).
+Samassa koodissa on myös julkinen palvelin, jota kuka tahansa voi käyttää ilman PIN-koodia. Se hakee vain Finnan avoimista aineistotiedoista, eikä sillä ole kenenkään kirjastokortin tietoja: se ei näe lainoja, varauksia eikä sitä, mitä hyllyssä on. Oma kopiosi ei ole sellainen, eikä mikään asetus tee siitä sellaista. Julkisen palvelimen rajoitukset ovat kaikille yhteiset, joten ruuhka-aikana hakua voi joutua odottamaan. Mitä se säilyttää ja mitä ei: [SECURITY.md](SECURITY.md#the-public-server) (englanniksi). Ohje sellaisen ylläpitoon: [wrangler.public.jsonc](wrangler.public.jsonc) (englanniksi).
 
 ## Kysymyksiä ja vastauksia
 
