@@ -1,16 +1,19 @@
 /** The public server and a person's own one can never be taken for each other. Names no source, tool or town, so it's the same in every project with a public server. */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Miniflare, type MiniflareOptions } from "miniflare";
 import { describe, expect, test } from "vitest";
 import { unstable_readConfig } from "wrangler";
 import packageJson from "../../../package.json" with { type: "json" };
+import { FakeHosts } from "../../emulator/hosts.ts";
 import { PUBLIC_WORKER, WORKER } from "../../support/build.ts";
 import { HEADERS, publicServer } from "../../support/public.ts";
-import { PIN, server } from "../../support/worker.ts";
+import { later, temporaryFolder } from "../../support/setup.ts";
 
 const own = unstable_readConfig({ config: "wrangler.jsonc" });
 const open = unstable_readConfig({ config: "wrangler.public.jsonc" });
 const [ownObject, openObject] = [own, open].map((config) => config.durable_objects.bindings[0]!);
+const PIN = "2468";
 const question = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" });
 
 /** The built Worker of a person's own server, as Miniflare takes one beside another */
@@ -69,14 +72,20 @@ describe("when somebody mixes them up", () => {
   });
 
   test("a person's own one stays closed, whatever settings of the public one it's given", async () => {
-    const at = await server({ bindings: { HOME: "https://list.example.com", PUBLIC: "true", PUBLIC_SERVER: "1" } });
+    const { config } = ownWorker;
+    const hosts = new FakeHosts();
+    const given = Object.fromEntries(Object.entries({ HOME: "https://list.example.com", PUBLIC: "true", PUBLIC_SERVER: "1" }).map(([name, value]) => [name, { type: "text", value }]));
+    const mf = new Miniflare({ host: "127.0.0.1", port: 0, resourcePersistencePath: temporaryFolder(), workers: [{ config: { ...config, env: { ...config.env, ...given } }, dev: { outboundService: { type: "node-handler", handler: hosts.handle } } }] } as unknown as MiniflareOptions);
+    later(() => mf.dispose().catch(() => undefined));
+    const { origin } = await mf.ready;
+    const get = (path: string) => fetch(new URL(path, origin), { redirect: "manual" });
     for (const headers of [{}, { "CF-Connecting-IP": "192.0.2.1" }, { "X-Connected": "someone" }] as Record<string, string>[]) {
-      const res = await fetch(`${at.origin}/mcp`, { method: "POST", headers: { ...HEADERS, ...headers }, body: question });
+      const res = await fetch(`${origin}/mcp`, { method: "POST", headers: { ...HEADERS, ...headers }, body: question });
       expect([res.status, res.headers.get("WWW-Authenticate") !== null]).toEqual([401, true]);
     }
     // Nor does it say that it's open
-    expect((await at.get("/.well-known/poppy.json")).headers.get("Location")).toBeNull();
-    expect((await at.get("/mcp/server-card")).status).not.toBe(200);
-    expect(at.hosts.heard).toEqual([]);
+    expect((await get("/.well-known/poppy.json")).headers.get("Location")).toBeNull();
+    expect((await get("/mcp/server-card")).status).not.toBe(200);
+    expect(hosts.heard).toEqual([]);
   });
 });

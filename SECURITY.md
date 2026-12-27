@@ -104,11 +104,14 @@ your own copy, and no setting opens yours. What's different there:
   goes with the next question, or when Cloudflare ends the server's object, some
   seconds after the last request. When Finna answered only this question with an
   error, that's remembered for 2 minutes, and a refusal for an hour.
-- **An answer in memory is only for the internet address that asked.** So a stranger
-  who tries words can't find out that somebody else searched for them. Whoever has
-  the same address can: an answer from memory comes faster, and comes also when that
-  address may ask Finna for nothing more. Some assistants' companies send everybody's
-  requests from few addresses. It never shows who searched, or when.
+- **An answer in memory is only for the internet address that asked,** also what
+  Finna says about one title. When that's an IPv6 address, it's for all that begin
+  with the same 64 bits, which are one network, such as one home's or office's. So a
+  stranger who tries words can't find out that somebody else searched for them.
+  Whoever has the same address or network can: an answer from memory comes faster,
+  and comes also when that address may ask Finna for nothing more. Some assistants'
+  companies send everybody's requests from few addresses. It never shows who
+  searched, or when.
 - **It doesn't write down who asks.** To count requests it has internet addresses
   in memory only, for up to an hour. One address gets 100 requests a minute. All
   together get 1,500 an hour, and one address at most half of what the others have
@@ -117,9 +120,9 @@ your own copy, and no setting opens yours. What's different there:
   one caller gets at most half of what the others have left of an hour's 240 requests.
   That counts for an hour, and is deleted within two, or later if nobody asks for anything new.
   It doesn't show what was asked, or who asked. It isn't encrypted, and whoever runs
-  the server can read it. Cloudflare can also bring back what was deleted from an
-  object's storage, for up to 30 days. That's true of these times too, but there's
-  nothing about words or answers to bring back.
+  the server can read it. Whoever can sign in to that Cloudflare account can still
+  restore what was deleted for up to 30 days, from Cloudflare's own backup. That's
+  true of these times too, but words and answers were never there.
 - **After a failure Finna is left alone.** It's asked once more, for something with
   nobody's words in it, to see whether the failure came from the words. If it did,
   or if there's no request left to find that out, only that question rests: for 2

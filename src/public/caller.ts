@@ -6,4 +6,7 @@ import { network } from "../worker/address.ts";
  * all addresses that begin with the same 56, and some with 48. It's only ever kept
  * in memory.
  */
-export const callerOf = (request: Request): string => network(request.headers.get("CF-Connecting-IP") ?? "").split(":").slice(0, 3).join(":");
+export const callerOf = (request: Request): string => networkOf(request).split(":").slice(0, 3).join(":");
+
+/** Whose answers these are, when a project keeps them only for whoever asked: the address, or the first 64 bits of an IPv6 one, which is one home's or office's network. It's only ever kept in memory too. */
+export const networkOf = (request: Request): string => network(request.headers.get("CF-Connecting-IP") ?? "");

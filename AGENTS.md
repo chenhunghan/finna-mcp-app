@@ -151,9 +151,10 @@ and nothing else. Nobody's own copy has or needs it.
 - `src/data/gate.ts` is the only way to Finna. What people look for can be
   private: words, addresses and answers are only in memory, never in the storage,
   also not hashed or encrypted, and never in a log. An answer in memory is only for
-  the address that asked, and none says when Finna was asked, so nobody else can
-  find out what was searched for. A failure can come from
-  somebody's words, so Finna is asked for something plain (`plain`) before it's
+  the address that asked, or its first 64 bits when it's an IPv6 one (`asker()`, not
+  the 48 bits that the limits count by), and none says when Finna was asked, so
+  nobody else can find out what was searched for. A failure can come from somebody's
+  words, so Finna is asked for something plain (`plain`) before it's
   closed for everybody. After 25 seconds a question asks for nothing more, and
   after 40 it no longer waits: assistants give up after about a minute.
 - `limits.ts` counts requests, only in memory, and `sharing.ts` what each of 64

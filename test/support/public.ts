@@ -20,10 +20,10 @@ export class PublicServer extends Real {
     super(state, env);
     Object.assign(this, { rows, headers: [], relayed: [] });
   }
-  answerAnyone(request, caller, relay) {
+  answerAnyone(request, caller, relay, network) {
     this.headers.push(Object.fromEntries(request.headers));
     const over = (stub) => Object.assign((url, ...rest) => (url && this.relayed.push(url), stub(url, ...rest)), { dup: () => over(stub.dup()), [Symbol.dispose]: () => stub[Symbol.dispose]() });
-    return super.answerAnyone(request, caller, over(relay));
+    return super.answerAnyone(request, caller, over(relay), network);
   }
   told() {
     const sum = (what) => this.rows.reduce((n, cursor) => n + cursor[what], 0);

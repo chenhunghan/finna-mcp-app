@@ -6,7 +6,7 @@
 import { isJsonContentType, readRequestBody } from "@modelcontextprotocol/server";
 import { misaddressed } from "../worker/address.ts";
 import { visit } from "../worker/relay.ts";
-import { callerOf } from "./caller.ts";
+import { callerOf, networkOf } from "./caller.ts";
 import { MOST_KB, refuse } from "./limits.ts";
 import { everyones, type PublicEnv } from "./object.ts";
 import { atHome, card, page } from "./pages.ts";
@@ -25,7 +25,7 @@ async function mcp(request: Request, env: PublicEnv): Promise<Response> {
   // Not the cookies or the token that somebody may send by mistake. The protocol adds Mcp- headers as it grows
   const headers = new Headers([...request.headers].filter(([name]) => /^(accept|content-type|last-event-id|mcp-.+)$/.test(name)));
   try {
-    return await visit(everyones(env), (object, relay) => object.answerAnyone(new Request(request.url, { method: "POST", headers, body: read.text }), callerOf(request), relay));
+    return await visit(everyones(env), (object, relay) => object.answerAnyone(new Request(request.url, { method: "POST", headers, body: read.text }), callerOf(request), relay, networkOf(request)));
   } catch {
     // Cloudflare's reason could be that the day's free share is used up. It isn't passed on, because its text could hold what was asked
     return refuse(503, "This public server can't answer now. It may have used up its day, and the next one starts at midnight UTC.");

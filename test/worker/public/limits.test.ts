@@ -282,7 +282,7 @@ describe("on the built server", () => {
 
 test("a request writes nothing to the storage, however many there are", async () => {
   const at = await publicServer({ tells: true });
-  // A project can keep an answer only for whoever asked
+  // A project may keep an answer only for whoever asked
   for (const from of [ONE, OTHER]) await works(await at.assistant(from));
   expect((await at.told()).written).toBeGreaterThan(0);
   for (const from of [ONE, OTHER]) {
@@ -340,8 +340,8 @@ test("an assistant that hangs up holds up nobody, and what it asked for isn't as
   left.socket!.resetAndDestroy();
   // Long enough for the server to notice
   await new Promise((r) => setTimeout(r, 300));
-  const other = works(await at.assistant(ONE));
+  const again = works(await at.assistant(ONE));
   go();
-  await other;
+  await again;
   expect(new Set(at.hosts.heard.map((h) => h.host + h.path)).size).toBe(at.hosts.heard.length);
 });

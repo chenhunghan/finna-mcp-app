@@ -111,6 +111,32 @@ test("one caller leaves a part of Finna's hour for the others, also after the se
   expect(at.hosts.heard).toHaveLength(2);
 });
 
+test.each(["library_search", "library_title"])("what %s has found is in memory only for the address that asked, or for the network of an IPv6 one: a neighbour is only counted with it", async (tool) => {
+  const at = await publicServer();
+  /** Whether Finna is asked again when somebody at this address wants the same */
+  const asks = async (address: string): Promise<boolean> => {
+    const before = at.hosts.heard.length;
+    expect(await call(await at.assistant(address), tool, tool === "library_search" ? { text: "kissa" } : { record: "helmet.300" })).toContain("helmet.300");
+    return at.hosts.heard.length > before;
+  };
+  const seen: [string, boolean][] = [
+    ["2001:db8:1:2::1", true],
+    // The same home: another device, and the same one written in another way
+    ["2001:db8:1:2:ffff::9", false],
+    ["2001:0DB8:1:2::1", false],
+    // Two others that begin with the same 48 bits
+    ["2001:db8:1:3::1", true],
+    ["2001:db8:1::1", true],
+    ["192.0.2.1", true],
+    ["::ffff:192.0.2.1", false],
+    ["192.0.2.2", true],
+  ];
+  for (const [address, isNew] of seen) expect([address, await asks(address)]).toEqual([address, isNew]);
+  // The limits take all with the same 48 bits for one
+  expect(await at.pings(100, "2001:db8:1:2::1")).toBe(429);
+  expect((await at.send({ jsonrpc: "2.0", id: 1, method: "ping" }, "2001:db8:1:4::1")).status).toBe(429);
+});
+
 test("Finna is left half a second after each request, however many come at once", async () => {
   const at = await publicServer();
   const times: number[] = [];

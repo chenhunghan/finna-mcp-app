@@ -16,11 +16,13 @@ import { SOURCES } from "./own.ts";
 const GROUPS = 64;
 export const groupOf = (caller: string): number => createHash("sha256").update(caller).digest()[0]! % GROUPS;
 
-const current = new AsyncLocalStorage<string>();
+const current = new AsyncLocalStorage<{ caller: string; network: string }>();
 /** Whatever `run` asks of a source is asked for this caller */
-export const askingFor = <T>(caller: string, run: () => T): T => current.run(caller, run);
-/** Who asks, as caller.ts says it. Only for the memory, never for the storage */
-export const caller = (): string => current.getStore() ?? "";
+export const askingFor = <T>(caller: string, run: () => T, network = caller): T => current.run({ caller, network }, run);
+/** Who asks, for the limits and the queue, as callerOf says it. Only for the memory, never for the storage */
+const caller = (): string => current.getStore()?.caller ?? "";
+/** Whose answers these are, as networkOf says it, for a project that keeps them only for whoever asked. Only for the memory too */
+export const asker = (): string => current.getStore()?.network ?? "";
 
 /**
  * So many milliseconds until one caller has room for a request again, and 0 when
@@ -66,28 +68,31 @@ export class SharedKept extends Kept {
   private times = ({ what, ms }: Limit): number[] => (this.get<number[]>(`times ${what}`) ?? []).filter((at) => at > this.now() - ms);
 }
 
-/** For each source one at a time. The callers take turns, so nobody waits for all of somebody else's questions. */
+/** For each source one at a time. The callers take turns, so nobody waits for all of somebody else's questions, or for two of them in a row. */
 export function turns(): Alone {
+  /** Who waits for a source that's being asked: the next one first, each with all of its questions */
   const sources = new Map<string, Map<string, (() => void)[]>>();
   return async (source, run) => {
+    const by = caller();
     const waiting = sources.get(source);
     if (!waiting) sources.set(source, new Map());
-    else
-      await new Promise<void>((go) => {
-        const by = caller();
-        waiting.set(by, [...(waiting.get(by) ?? []), go]);
-      });
+    else await new Promise<void>((go) => waiting.set(by, [...(waiting.get(by) ?? []), go]));
     try {
       return await run();
     } finally {
-      const [next] = sources.get(source)!;
+      const row = sources.get(source)!;
+      // Now, and not when its turn began: others have come since then
+      const more = row.get(by);
+      if (more) {
+        row.delete(by);
+        row.set(by, more);
+      }
+      const [next] = row;
       if (!next) sources.delete(source);
       else {
-        const [by, [go, ...later]] = next;
-        const queue = sources.get(source)!;
-        // To the end of the row, behind everyone else
-        queue.delete(by);
-        if (later.length) queue.set(by, later);
+        const [whose, [go, ...later]] = next;
+        if (later.length) row.set(whose, later);
+        else row.delete(whose);
         go!();
       }
     }

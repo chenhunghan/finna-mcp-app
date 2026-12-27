@@ -38,11 +38,11 @@ export class PublicServer extends DurableObject<PublicEnv> {
   }
 
   /** An assistant's request, whose form and size index.ts has checked. */
-  answerAnyone(request: Request, caller: string, relay: Relay): Promise<Response> {
+  answerAnyone(request: Request, caller: string, relay: Relay, network = caller): Promise<Response> {
     return through(relay, async () => {
       const full = this.lastHour.count(caller);
       if (full) return refuse(429, full.why, { question: await request.text(), waitMs: full.waitMs });
-      return askingFor(caller, () => createMcpHandler(this.unwatched, { logger: QUIET, maxSubscriptions: 0 }).fetch(request));
+      return askingFor(caller, () => createMcpHandler(this.unwatched, { logger: QUIET, maxSubscriptions: 0 }).fetch(request), network);
     });
   }
 
