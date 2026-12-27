@@ -130,13 +130,22 @@ describe("the tools", () => {
 
   it("search the person's own library first", async () => {
     expect(await app.say("library_search", { text: "kissa kuu" })).toMatchInlineSnapshot(`
-      "2 found in Helmet-kirjastot, 1-2 here. Record id | title / author | year | kind | language. Source: Finna.
+      "2 found in Helmet-kirjastot, 1-2 here. Record id | title / author | year | kind | language. Source: Finna.fi.
       helmet.300 | Kissa ja kuu / Saari, Emma | 2024 | Kirja | fin
       helmet.301 | Kissa ja kuu / Saari, Emma | 2025 | Äänikirja | fin"
     `);
     expect(t.catalogue.queries.at(-1)!.getAll("filter[]")).toEqual(['building:"0/Helmet/"']);
     await app.say("library_search", { text: "kissa kuu", library: "all" });
     expect(t.catalogue.queries.at(-1)!.getAll("filter[]")).toEqual([]);
+  });
+
+  it("are the ones that the descriptions name, and no other", async () => {
+    const { tools } = await app.listTools();
+    const names = tools.map((tool) => tool.name);
+    for (const name of `${app.getInstructions()} ${JSON.stringify(tools)}`.match(/library_\w+/g)!) expect(names).toContain(name);
+    // What the catalogue's tools say here and not in a server that has only them
+    const about = (name: string) => tools.find((tool) => tool.name === name)!.description;
+    expect(about("library_search")).toContain("for library_availability and library_reserve.");
   });
 
   it("find the branches", async () => {
