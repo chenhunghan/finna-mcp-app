@@ -203,6 +203,23 @@ describe("a failure", () => {
     expect(await now(at, search("kissa"))).toContain("helmet.300");
   });
 
+  test.each([
+    ["an error, and too many requests", { status: 500 }, { status: 429, headers: { "retry-after": "7200" } }, 2 * HOUR],
+    ["an error, and a refusal", { status: 500 }, { status: 403 }, HOUR],
+    ["a refusal, and an error", { status: 403 }, { status: 500 }, HOUR],
+  ])("on both the question and what's asked to find out more leaves Finna alone for the longer of the two: %s", async (_, first, check, ms) => {
+    const at = program();
+    at.hosts.instead = (heard) => (isPlain(heard) ? check : first);
+    const until = ms === HOUR ? "09:01" : "10:01";
+    expect(await now(at, search("kissa"))).toContain(`. It's asked again after ${until}.`);
+    at.hosts.instead = () => undefined;
+    vi.setSystemTime(Date.now() + ms - SECOND);
+    for (const words of ["kissa", "kuu"]) expect(await now(at, search(words))).toContain(`. It's asked again after ${until}.`);
+    expect(at.hosts.heard).toHaveLength(2);
+    vi.setSystemTime(Date.now() + SECOND);
+    expect(await now(at, search("kissa"))).toContain("helmet.300");
+  });
+
   test("too many requests are never about the words: Finna is left alone at once, for as long as it says", async () => {
     const at = program();
     at.hosts.instead = () => ({ status: 429, headers: { "retry-after": "7200" } });

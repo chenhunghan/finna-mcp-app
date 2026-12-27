@@ -20,7 +20,7 @@ export const FRESH = 10 * MINUTE;
 export const AWAY = 2 * MINUTE;
 /** A whole answer has to be there in this time, and isn't larger than this */
 export const LIMITS = { ms: 15_000, bytes: 500_000 };
-/** A question that has taken so long, also waiting for its turn, asks for nothing more. Assistants give up after about a minute */
+/** A question that has taken so long, also waiting for its turn, isn't sent any more. Assistants give up after about a minute. Only `plain` can still be asked after it: that's for all the others */
 export const PATIENCE = 25_000;
 /** Answers in memory: so many, and none larger than this. An object has 128 MB */
 export const MEMORY = { answers: 200, characters: 100_000 };
@@ -142,12 +142,15 @@ export class Gate {
       return got;
     }
     const unsure = (so.far = this.unsure(source, got.what));
-    const answersOthers = !got.isSure && (await this.answersOthers(source));
+    const others = got.isSure ? got : await this.others(source);
+    // Its own trouble rests for as long as either answer asks for
+    const ms = Math.max(got.ms, others?.ms ?? 0);
+    const answersOthers = others?.ms === 0;
     // When this question can go on isn't said: that would tell when somebody asked it
-    const why = `${source.name} ${got.what}${answersOthers ? ", but it answers others. Try other words, or the same again later" : `. It's asked again after ${this.after(got.ms)}`}.`;
-    if (answersOthers === false) this.kept.put(`away ${source.id}`, { why }, got.ms);
-    const tell = answersOthers === undefined ? unsure : new Tell(why);
-    this.remember(name, tell, got.ms);
+    const why = `${source.name} ${got.what}${answersOthers ? ", but it answers others. Try other words, or the same again later" : `. It's asked again after ${this.after(ms)}`}.`;
+    if (others && !answersOthers) this.kept.put(`away ${source.id}`, { why }, ms);
+    const tell = others ? new Tell(why) : unsure;
+    this.remember(name, tell, ms);
     throw tell;
   }
 
@@ -170,10 +173,12 @@ export class Gate {
     if (pause !== undefined) return { what: "turned this question away", ms: pause, isSure: answer.status === 429 };
     return answer.status < 500 ? answer : { what: `answered this question with an error (${answer.status})`, ms: AWAY };
   }
-  /** Counts as a request like any other. Undefined without room for one more: nobody can tell then, so nothing is closed */
-  private async answersOthers(source: Source): Promise<boolean | undefined> {
+  /** How long the others have to wait, 0 when they're answered. Counts as a request like any other. Undefined without room for one more: nobody can tell then, so nothing is closed */
+  private async others(source: Source): Promise<{ ms: number } | undefined> {
     try {
-      return this.count(source).ok ? "status" in (await this.request(source, source.plain)) : undefined;
+      if (!this.count(source).ok) return undefined;
+      const got = await this.request(source, source.plain);
+      return "status" in got ? { ms: 0 } : got;
     } catch (err) {
       // This caller's share is used up
       if (err instanceof Tell) return undefined;

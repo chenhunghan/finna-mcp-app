@@ -155,7 +155,7 @@ and nothing else. Nobody's own copy has or needs it.
   the 48 bits that the limits count by), and none says when Finna was asked, so
   nobody else can find out what was searched for. A failure can come from somebody's
   words, so Finna is asked for something plain (`plain`) before it's
-  closed for everybody. After 25 seconds a question asks for nothing more, and
+  closed for everybody. After 25 seconds a question isn't sent any more, and
   after 40 it no longer waits: assistants give up after about a minute.
 - `limits.ts` counts requests, only in memory, and `sharing.ts` what each of 64
   groups of addresses made it ask of Finna, in the storage. Never write an address
