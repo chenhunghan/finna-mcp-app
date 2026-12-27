@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.4.3...finna-mcp-app-v0.5.0) (2026-12-27)
+
+
+### Features
+
+* `library_title` tells what the catalogue says about one title, and which libraries Finna knows to have it ([35fdfc6](https://github.com/chenhunghan/finna-mcp-app/commit/35fdfc694cd1ef04baab88f0af4c4fd28368c524))
+* **public:** search what Finland's libraries have, without a sign-in ([#25](https://github.com/chenhunghan/finna-mcp-app/issues/25)) ([35fdfc6](https://github.com/chenhunghan/finna-mcp-app/commit/35fdfc694cd1ef04baab88f0af4c4fd28368c524))
+
+
+### Bug Fixes
+
+* a search in all libraries says when more than the one it names have a title ([35fdfc6](https://github.com/chenhunghan/finna-mcp-app/commit/35fdfc694cd1ef04baab88f0af4c4fd28368c524))
+* a search names OCLC too, when a part of a record comes from there ([35fdfc6](https://github.com/chenhunghan/finna-mcp-app/commit/35fdfc694cd1ef04baab88f0af4c4fd28368c524))
+* a search offers no page that it would refuse, and cuts titles and names that are very long ([35fdfc6](https://github.com/chenhunghan/finna-mcp-app/commit/35fdfc694cd1ef04baab88f0af4c4fd28368c524))
+* a search says when results couldn't be read, instead of "nothing found" ([35fdfc6](https://github.com/chenhunghan/finna-mcp-app/commit/35fdfc694cd1ef04baab88f0af4c4fd28368c524))
+* a search takes empty values for what's optional, which some assistants send ([35fdfc6](https://github.com/chenhunghan/finna-mcp-app/commit/35fdfc694cd1ef04baab88f0af4c4fd28368c524))
+
 ## [0.4.3](https://github.com/chenhunghan/finna-mcp-app/compare/finna-mcp-app-v0.4.2...finna-mcp-app-v0.4.3) (2026-12-26)
 
 
