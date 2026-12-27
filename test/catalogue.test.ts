@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIBRARIES, hostOf } from "../src/catalogue/libraries.js";
 import { search } from "../src/catalogue/search.js";
 import { holders, recordIn, title } from "../src/catalogue/title.js";
@@ -201,6 +201,8 @@ describe("one title", () => {
   ])("is meant by %j", (given, record) => expect(recordIn(given)).toBe(record));
 });
 
+afterEach(() => void vi.useRealTimers());
+
 /** A server with only the catalogue, as anyone could make */
 async function alone(o: Partial<CatalogueOptions> = {}) {
   const c = new FakeCatalogue();
@@ -371,6 +373,22 @@ describe("in a server of its own, without a sign-in", () => {
     expect((await call("library_title", { record: "helmet.300" })).isError).toBeUndefined();
     c.status = 500;
     expect(await call("library_title", { record: "helmet.300" })).toMatchObject({ isError: true });
+  });
+
+  it.each([[29, 45], [20, 40], [44, 45]])("answers for a title in 45 seconds, when each of Finna's two answers takes %i", async (each, seconds) => {
+    vi.useFakeTimers();
+    const slow = new FakeCatalogue();
+    const { title } = await alone({ get: (url) => new Promise((resolve) => setTimeout(() => resolve(get(slow)(url)), each * 1_000)) });
+    const start = Date.now();
+    const asked = title("helmet.300").then((text) => ({ text, after: (Date.now() - start) / 1_000, timers: vi.getTimerCount() }));
+    await vi.advanceTimersByTimeAsync(100_000);
+    const { text, after, timers } = await asked;
+    expect(after).toBe(seconds);
+    // Only Finna's own answer can still be on its way
+    expect(timers).toBe(seconds < 2 * each ? 1 : 0);
+    expect(text).toMatch(/^Kissa ja kuu/);
+    if (seconds < 2 * each) expect(text).toContain("\nWhich other libraries have it couldn't be looked up. Finna's catalogue took too long to answer.\n");
+    else expect(text).toContain("2 others have this edition");
   });
 
   it("asks nothing for what can't be an id, and nothing when there have been enough questions", async () => {

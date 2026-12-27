@@ -30,6 +30,8 @@ const PAGES = 20;
 const ALL = "all";
 /** Of what a record says. Films have dozens of people, 47 libraries have had one title, and nothing keeps a field short. `one` is each name or title, and `list` a whole list of them, in characters */
 const MOST = { names: 12, subjects: 15, summary: 1_500, one: 200, list: 1_500 };
+/** So long a title's two requests can take together. Assistants give up after about a minute */
+const TITLE_MS = 45_000;
 
 /**
  * What people may write for a library: its id, or the start of a name in any of
@@ -134,16 +136,29 @@ function registerTitle(server: McpServer, o: CatalogueOptions): void {
       const refused = await o.mayAsk?.();
       if (refused) return said(refused, true);
       const { language } = await o.home();
+      const start = Date.now();
       try {
         const found = await title(o.get, record, language);
         // It's worth telling without them too
-        const others = await holders(o.get, found.record, language).catch((err: unknown) => why(err));
+        const others = await within(start + TITLE_MS - Date.now(), holders(o.get, found.record, language)).catch((err: unknown) => why(err));
         return said(described(found, others, o.more?.shelf ?? "Whether a copy is on the shelf now isn't known here: its page says it."));
       } catch (err) {
         return said(why(err), true);
       }
     },
   );
+}
+
+async function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new CatalogueError("Finna's catalogue took too long to answer.")), ms);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const cut = (text: string, most = MOST.one, after = "…"): string => (text.length > most ? text.slice(0, most).trimEnd() + after : text);
