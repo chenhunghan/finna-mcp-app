@@ -1,0 +1,108 @@
+{
+  "$schema": "./public.schema.json",
+  "name": "io.github.chenhunghan/finna-mcp-app",
+  "title": {
+    "en": "Finnish libraries' catalogue (unofficial)",
+    "fi": "Suomen kirjastojen aineistohaku (epävirallinen)"
+  },
+  "description": {
+    "en": "Search what Finnish libraries have: books, audiobooks, e-books, films, music and games.",
+    "fi": "Hae Suomen kirjastojen aineistoa: kirjoja, äänikirjoja, e-kirjoja, elokuvia, musiikkia ja pelejä."
+  },
+  "about": {
+    "en": "Searches what libraries all over Finland have, from Finna's open catalogue. Of one title it tells the authors, year, languages, series and subjects, a summary if there is one, and which libraries have that edition. Neither Finna, the National Library of Finland nor any library made, checked or approved it.",
+    "fi": "Hakee aineistoa kirjastoista koko Suomesta Finnan avoimen rajapinnan kautta. Yhdestä teoksesta se kertoo tekijät, vuoden, kielet, sarjan ja aiheet, tiivistelmän, jos sellainen on, sekä sen, missä kirjastoissa samaa painosta on. Tämä ei ole Finnan, Kansalliskirjaston eikä minkään kirjaston tekemä, tarkistama tai hyväksymä."
+  },
+  "examples": {
+    "en": [
+      "Do Finnish libraries have The Egyptian by Mika Waltari as an audiobook?",
+      "Which libraries have Seitsemän veljestä in English?",
+      "What does Helmet have about volcanoes?",
+      "Who translated Alice in Wonderland into Finnish, and when?"
+    ],
+    "fi": [
+      "Löytyykö Mika Waltarin Sinuhe egyptiläinen kirjastoista äänikirjana?",
+      "Missä kirjastoissa on Seitsemän veljestä englanniksi?",
+      "Mitä Helmetissä on tulivuorista?",
+      "Kuka on suomentanut Liisan seikkailut ihmemaassa, ja milloin?"
+    ]
+  },
+  "questions": {
+    "en": [
+      {
+        "q": "How can I search all Finnish libraries at once?",
+        "a": "Ask an AI assistant that this server is connected to, by title, author or subject. It searches the libraries in Finna, all of them or only one, such as Helmet."
+      },
+      {
+        "q": "Can it tell whether a book is on the shelf now?",
+        "a": "No. It gives the address of the title's page on Finna, which shows where there are copies. You can also reserve there with your own library card."
+      },
+      {
+        "q": "Can it show my loans or renew them?",
+        "a": "No. This server asks for nobody's library card. Your own copy of the same program can show your loans and due dates, and it's free too."
+      },
+      {
+        "q": "Who sees what I search for?",
+        "a": "Finna gets the words, without anything about who asks, and the company behind your assistant sees your question. This server keeps no log and writes the words nowhere."
+      }
+    ],
+    "fi": [
+      {
+        "q": "Miten voin hakea kaikista Suomen kirjastoista kerralla?",
+        "a": "Kysy tekoälyavustajalta, johon tämä palvelin on yhdistetty, teoksen nimellä, tekijällä tai aiheella. Se hakee Finnassa mukana olevista kirjastoista, joko kaikista tai vain yhdestä, kuten Helmetistä."
+      },
+      {
+        "q": "Tietääkö se, onko kirja juuri nyt hyllyssä?",
+        "a": "Ei. Se antaa osoitteen teoksen omalle sivulle Finnassa, ja sieltä näet, missä kirjaa on. Samalla sivulla voit myös varata sen omalla kirjastokortillasi."
+      },
+      {
+        "q": "Voiko se näyttää lainani tai uusia ne?",
+        "a": "Ei. Tämä palvelin ei kysy kenenkään kirjastokorttia. Oma kopiosi samasta ohjelmasta voi näyttää lainasi ja eräpäivät, ja sekin on maksuton."
+      },
+      {
+        "q": "Kuka näkee, mitä haen?",
+        "a": "Finna saa hakusanat mutta ei tietoa siitä, kuka kysyy, ja avustajasi tekijä näkee kysymyksesi. Tämä palvelin ei pidä lokia eikä kirjoita hakusanoja minnekään."
+      }
+    ]
+  },
+  "places": [],
+  "sources": [
+    {
+      "name": "Finna.fi",
+      "url": "https://www.finna.fi/",
+      "covers": {
+        "en": "What the libraries' catalogues say about each title, and which libraries have it",
+        "fi": "Kirjastojen luettelotiedot teoksista ja siitä, missä kirjastoissa niitä on"
+      },
+      "licence": {
+        "en": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). The records are made by the libraries and other organisations in Finna, and some by OCLC",
+        "fi": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/deed.fi). Tiedot ovat Finnassa mukana olevien kirjastojen ja muiden organisaatioiden tuottamia, ja osa on peräisin OCLC:ltä"
+      }
+    }
+  ],
+  "limits": {
+    "en": "Free, without an account, and shared by everyone. One internet address or network gets up to 100 requests a minute. All together get 1,500 an hour, and one gets at most half of what the others have left of them. Finna is asked at most 240 times an hour, so in a busy hour you may have to wait. An answer is up to 10 minutes old.",
+    "fi": "Maksuton, ilman tunnuksia ja kaikille yhteinen. Yhdestä IP-osoitteesta tai verkosta voi tehdä enintään 100 pyyntöä minuutissa. Kaikista yhteensä niitä voi tehdä enintään 1 500 tunnissa, ja yhdestä enintään puolet siitä, mitä muilta on jäänyt käyttämättä. Finnasta haetaan enintään 240 kertaa tunnissa, joten vilkkaana hetkenä voit joutua odottamaan. Vastaus on enintään 10 minuuttia vanha."
+  },
+  "cannot": {
+    "en": [
+      "Tell whether a copy is on the shelf now: it gives the address of the title's page, which shows it",
+      "Show loans, due dates or fees, renew or reserve: it knows nobody's library card",
+      "Promise to name every library: Finna joins the libraries' records of one edition, and can miss some",
+      "Search what only museums and archives have: https://www.finna.fi does that",
+      "Show pictures of covers"
+    ],
+    "fi": [
+      "Kertoa, onko kirja juuri nyt hyllyssä: se antaa osoitteen teoksen omalle sivulle, josta sen näkee",
+      "Näyttää lainoja, eräpäiviä tai maksuja, uusia tai varata: se ei tunne kenenkään kirjastokorttia",
+      "Taata, että kaikki kirjastot ovat mukana: Finna yhdistää saman painoksen tiedot eri kirjastoista, ja jokin voi jäädä pois",
+      "Hakea museoiden ja arkistojen aineistoa: siihen on https://www.finna.fi",
+      "Näyttää kansikuvia"
+    ]
+  },
+  "check": {
+    "tool": "library_search",
+    "arguments": { "text": "Seitsemän veljestä", "in": "title", "kind": "book" },
+    "expect": ["Seitsemän veljestä", "Kivi, Aleksis", "Source: Finna.fi"]
+  }
+}
