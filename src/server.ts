@@ -1,10 +1,10 @@
-/** The MCP server, built per request: the tools for the person's own library account, and the catalogue's search. */
+/** The MCP server, built per request: the tools for the person's own library account, and the catalogue's own two. */
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import pkg from "../package.json" with { type: "json" };
 import { libraryById } from "./catalogue/libraries.js";
-import type { Get } from "./catalogue/search.js";
-import { libraryList, libraryNamed, registerSearch } from "./catalogue/tool.js";
+import type { Get } from "./catalogue/ask.js";
+import { libraryList, libraryNamed, registerCatalogue } from "./catalogue/tool.js";
 import { Sealer } from "./crypto.js";
 import type { Answer, Wish } from "./desk.js";
 import { encryptionKey, vaultOf, type Env } from "./env.js";
@@ -31,7 +31,7 @@ const ID = z.string().regex(/^[a-z0-9]{8}$/, "an id from an earlier answer");
 const RECORD = z.string().min(3).max(120).describe("Record id from library_search or a loan");
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date such as 2026-12-31");
 
-/** Searches an hour, in Finna's open catalogue */
+/** Questions an hour to Finna's open catalogue */
 const SEARCHES = { limit: 60, windowMs: 3_600_000 };
 
 const said = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], ...(isError && { isError }) });
@@ -108,7 +108,7 @@ export function createServer(env: Env, origin: string, { updates, now = Date.now
     async ({ card }) => tell(visit(env, (v, relay) => v.read({ ask: "holds", ...(card && { card }) }, relay)) as Promise<Answer<say.Holds>>, say.holds),
   );
 
-  registerSearch(server, {
+  registerCatalogue(server, {
     get: searchWith(env),
     home: async () => {
       const info = await vault.loginInfo();
@@ -116,7 +116,12 @@ export function createServer(env: Env, origin: string, { updates, now = Date.now
     },
     mayAsk: async () => {
       const turn = await vault.rateLimit("searches", SEARCHES.limit, SEARCHES.windowMs);
-      return turn.ok ? null : `${SEARCHES.limit} searches were made in the last hour, this server's own limit. Try again in ${Math.ceil(turn.retryAfterMs / 60_000)} minutes.`;
+      return turn.ok ? null : `The catalogue was asked ${SEARCHES.limit} questions in the last hour, this server's own limit. Try again in ${Math.ceil(turn.retryAfterMs / 60_000)} minutes.`;
+    },
+    more: {
+      ids: ", library_availability and library_reserve",
+      library: "the library the user is signed in to, else all",
+      shelf: "library_availability tells what's on the shelf now.",
     },
   });
 

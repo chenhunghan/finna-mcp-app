@@ -11,8 +11,8 @@ import { wordsIn } from "../../src/words.js";
 import { FakeCatalogue } from "../emulator/catalogue.js";
 import { FakeFinna } from "../emulator/finna.js";
 import { CARD } from "../support/visit.js";
-import { OFFLINE, accessible } from "./browser.js";
-import { ROOT, WORKER } from "./build.js";
+import { OFFLINE, accessible } from "../support/browser.js";
+import { ROOT, WORKER } from "../support/build.js";
 
 const PIN = "2468";
 const CLAUDE = "https://claude.ai/api/mcp/auth_callback";

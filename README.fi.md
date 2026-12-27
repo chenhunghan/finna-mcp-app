@@ -56,6 +56,7 @@ Useaa korttia samalla tilillä ei ole vielä kokeiltu oikeassa kirjastossa. Vert
 | Tilisi kaikkien korttien lainat ja eräpäivät | `library_loans` |
 | Varaukset: mikä on noudettavissa ja missä | `library_reservations` |
 | Aineistohaku, ja missä kirja on hyllyssä | `library_search`, `library_availability` |
+| Yksi teos: kuka sen on kirjoittanut ja kääntänyt, mistä se kertoo ja missä kirjastoissa sitä on Finnan tietojen mukaan | `library_title` |
 | Joidenkin tai kaikkien lainojen uusiminen | `library_renew` |
 | Varaaminen, varauksen poistaminen, noutopaikan vaihto | `library_reserve`, `library_cancel_reservation`, `library_change_pickup` |
 | Maksut | `library_fees` |
@@ -150,6 +151,10 @@ Täällä ei ole automaattisia päivityksiä. Kun haluat uuden version, suorita 
 
 [SECURITY.md](SECURITY.md) kertoo englanniksi, miten tietosi on suojattu.
 
+## Kaikille avoin palvelin
+
+Samassa koodissa on myös julkinen palvelin, jota kuka tahansa voi käyttää ilman PIN-koodia. Se hakee vain Finnan avoimista aineistotiedoista, eikä sillä ole kenenkään kirjastokortin tietoja: se ei näe lainoja, varauksia eikä sitä, mitä hyllyssä on. Oma kopiosi ei ole sellainen, eikä mikään asetus tee siitä sellaista. Julkisen palvelimen rajoitukset ovat kaikille yhteiset, joten ruuhka-aikana hakua voi joutua odottamaan. Mitä se säilyttää ja mitä ei: [SECURITY.md](SECURITY.md#the-public-server) (englanniksi). Ohje sellaisen ylläpitoon: [wrangler.public.jsonc](wrangler.public.jsonc) (englanniksi).
+
 ## Kysymyksiä ja vastauksia
 
 ### Onko Finnalle tai Helmetille MCP-palvelinta?
@@ -166,4 +171,4 @@ Ohjelma on maksuton, sen lähdekoodi on avoin, ja Cloudflaren maksuton taso riit
 
 ## Lisenssi
 
-[MIT](LICENSE). Kirjojen tiedot tulevat [Finnasta](https://finna.fi), lisenssillä [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.fi).
+[MIT](LICENSE). Kirjojen tiedot tulevat [Finnasta](https://finna.fi), lisenssillä [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.fi). Ne ovat Finnassa mukana olevien kirjastojen ja muiden organisaatioiden tuottamia, ja osa on peräisin OCLC:ltä.

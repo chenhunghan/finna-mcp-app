@@ -14,7 +14,7 @@ import { FakeCatalogue } from "../emulator/catalogue.js";
 import { FakeFinna } from "../emulator/finna.js";
 import { Visitor } from "../support/pages.js";
 import { CARD } from "../support/visit.js";
-import { COMMAND } from "./build.js";
+import { COMMAND } from "../support/build.js";
 
 export const PIN = "2468";
 

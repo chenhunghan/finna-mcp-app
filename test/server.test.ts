@@ -130,13 +130,36 @@ describe("the tools", () => {
 
   it("search the person's own library first", async () => {
     expect(await app.say("library_search", { text: "kissa kuu" })).toMatchInlineSnapshot(`
-      "2 found in Helmet-kirjastot, 1-2 here. Record id | title / author | year | kind | language. Source: Finna.
+      "2 found in Helmet-kirjastot, 1-2 here. Record id | title / author | year | kind | language. Source: Finna.fi.
       helmet.300 | Kissa ja kuu / Saari, Emma | 2024 | Kirja | fin
       helmet.301 | Kissa ja kuu / Saari, Emma | 2025 | Äänikirja | fin"
     `);
     expect(t.catalogue.queries.at(-1)!.getAll("filter[]")).toEqual(['building:"0/Helmet/"']);
     await app.say("library_search", { text: "kissa kuu", library: "all" });
     expect(t.catalogue.queries.at(-1)!.getAll("filter[]")).toEqual([]);
+  });
+
+  it("describe a title, and say what tells its shelves", async () => {
+    const text = await app.say("library_title", { record: "helmet.300" });
+    expect(text).toContain("Authors: Saari, Emma (kirjoittaja, kuvittaja); Niemi, Olli (kääntäjä)");
+    expect(text).toContain("2 others have this edition: Vaski-kirjastot, Oulun yliopisto.");
+    expect(text).toContain("library_availability tells what's on the shelf now.");
+    expect(t.finna.requests).toHaveLength(0);
+  });
+
+  it("are the ones that the descriptions name, and no other", async () => {
+    const { tools } = await app.listTools();
+    const names = tools.map((tool) => tool.name);
+    for (const name of `${app.getInstructions()} ${JSON.stringify(tools)}`.match(/library_\w+/g)!) expect(names).toContain(name);
+    // What the catalogue's tools say here and not in a server that has only them
+    const about = (name: string) => tools.find((tool) => tool.name === name)!.description;
+    expect(about("library_search")).toContain("for library_title, library_availability and library_reserve.");
+    expect(about("library_title")).toContain("library_availability tells what's on the shelf now.");
+  });
+
+  it("count questions to the catalogue, whichever tool asks", async () => {
+    for (let i = 0; i < 30; i++) for (const [tool, args] of [["library_search", { text: "kissa" }], ["library_title", { record: "helmet.300" }]] as const) expect(await app.say(tool, args)).toContain("Kissa ja kuu");
+    for (const [tool, args] of [["library_search", { text: "kissa" }], ["library_title", { record: "helmet.300" }]] as const) expect(await app.say(tool, args)).toMatch(/^The catalogue was asked 60 questions in the last hour, this server's own limit\. Try again in \d+ minutes\.$/);
   });
 
   it("find the branches", async () => {

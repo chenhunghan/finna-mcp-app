@@ -1,12 +1,6 @@
-/**
- * Finna's open catalogue API (api.finna.fi): what the libraries have. No
- * sign-in, and nothing here knows about accounts, so this folder can be used
- * by itself.
- */
+/** A search in Finna's open catalogue. */
+import { ask, CatalogueError, field, fromOclc, listOf, nameOf, textOf, unreadable, type Get } from "./ask.js";
 import { libraryById, type Language } from "./libraries.js";
-
-const API = "https://api.finna.fi/api/v1/search";
-const LANGUAGES: Record<Language, string> = { fi: "fi", sv: "sv", en: "en-gb" };
 
 export const KINDS = {
   book: "1/Book/Book/",
@@ -30,6 +24,8 @@ export interface Query {
   limit: number;
   /** The language of the answer's own words */
   answerIn: Language;
+  /** Without museums, archives and other collections, which "all" has too */
+  onlyLibraries?: boolean;
 }
 
 export interface Found {
@@ -39,65 +35,49 @@ export interface Found {
   year?: string;
   kind?: string;
   language?: string;
-  /** Which library, when the search was in all of them */
+  /** Which library, when the search was in all of them. Finna picks one of those that have it */
   library?: string;
+  /** How many other libraries' records of the same title Finna knows, when the search was in all of them */
+  others?: number;
 }
 
 export interface Results {
   total: number;
   records: Found[];
-}
-
-/** One GET of an address, and its text. */
-export type Get = (url: string) => Promise<{ status: number; body: string }>;
-
-export class CatalogueError extends Error {}
-
-interface RawRecord {
-  id: string;
-  title?: string;
-  nonPresenterAuthors?: { name?: string }[];
-  year?: string;
-  formats?: { translated?: string }[];
-  languages?: string[];
-  buildings?: { translated?: string }[];
+  /** So many more were on this page, in a form that isn't known */
+  unread: number;
+  /** A part of them comes from OCLC, who should be named then */
+  oclc: boolean;
 }
 
 export async function search(get: Get, q: Query): Promise<Results> {
   const library = q.library === undefined ? undefined : libraryById(q.library);
   if (q.library !== undefined && !library) throw new CatalogueError(`There's no library “${q.library}” here.`);
-  const params = new URLSearchParams({
+  const params = {
     lookfor: q.text,
     type: { anything: "AllFields", title: "Title", author: "Author" }[q.in ?? "anything"],
     limit: String(q.limit),
     page: String(q.page),
-    lng: LANGUAGES[q.answerIn],
-  });
-  for (const filter of [library && `building:"${library.building}"`, q.kind && `format:"${KINDS[q.kind]}"`, q.language && `language:"${q.language}"`]) {
-    if (filter) params.append("filter[]", filter);
-  }
-  for (const field of ["id", "title", "nonPresenterAuthors", "year", "formats", "languages", ...(library ? [] : ["buildings"])]) params.append("field[]", field);
-  const { status, body } = await get(`${API}?${params}`);
-  if (status === 403 || status === 429) throw new CatalogueError("Finna's catalogue refuses more searches right now. Wait a while before searching again.");
-  if (status !== 200) throw new CatalogueError(`Finna's catalogue doesn't work right now (${status}).`);
-  let answer: { resultCount?: number; records?: RawRecord[]; status?: string };
-  try {
-    answer = JSON.parse(body) as typeof answer;
-  } catch {
-    throw new CatalogueError("Finna's catalogue gave an answer that can't be read.");
-  }
-  if (answer.status !== "OK") throw new CatalogueError("Finna's catalogue didn't take this search.");
-  return {
-    total: answer.resultCount ?? 0,
-    records: (answer.records ?? []).map((r) => ({
-      record: r.id,
-      title: r.title ?? "",
-      ...(r.nonPresenterAuthors?.[0]?.name && { author: r.nonPresenterAuthors[0].name }),
-      ...(r.year && { year: r.year }),
-      // The last one is the most exact: Book, then Audiobook
-      ...(r.formats?.at(-1)?.translated && { kind: r.formats.at(-1)!.translated }),
-      ...(r.languages?.length && { language: r.languages.join(", ") }),
-      ...(!library && r.buildings?.[0]?.translated && { library: r.buildings[0].translated }),
-    })),
+    "filter[]": [library && `building:"${library.building}"`, !library && q.onlyLibraries && 'sector_str_mv:"0/lib/"', q.kind && `format:"${KINDS[q.kind]}"`, q.language && `language:"${q.language}"`].filter((f) => typeof f === "string"),
+    "field[]": ["id", "title", "nonPresenterAuthors", "year", "formats", "languages", "oclc", ...(library ? [] : ["buildings", "dedupIds"])],
   };
+  return ask(get, "search", q.answerIn, params, ({ total, records }) => {
+    const found = records.map((raw) => row(raw, !library)).filter((r) => r !== undefined);
+    // It says that there are some, and gives none
+    if (!found.length && total > (q.page - 1) * q.limit) throw unreadable();
+    return { total, records: found, unread: records.length - found.length, oclc: records.some(fromOclc) };
+  });
+}
+
+function row(raw: unknown, inAll: boolean): Found | undefined {
+  const record = textOf(field(raw, "id"));
+  if (!record) return undefined;
+  const author = textOf(field(listOf(field(raw, "nonPresenterAuthors"))[0], "name"));
+  const year = textOf(field(raw, "year"));
+  // The last one is the most exact: Book, then Audiobook
+  const kind = nameOf(listOf(field(raw, "formats")).at(-1));
+  const language = listOf(field(raw, "languages")).map(textOf).filter(Boolean).join(", ");
+  const library = inAll ? nameOf(listOf(field(raw, "buildings"))[0]) : undefined;
+  const others = inAll ? listOf(field(raw, "dedupIds")).length - 1 : 0;
+  return { record, title: textOf(field(raw, "title")) ?? "(no title)", ...(author && { author }), ...(year && { year }), ...(kind && { kind }), ...(language && { language }), ...(library && { library }), ...(others > 0 && { others }) };
 }

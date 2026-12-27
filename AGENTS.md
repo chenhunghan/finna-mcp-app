@@ -8,8 +8,9 @@ are written for parents, in English and Finnish: change both.
 
 - `npm run check`, `npm run lint`
 - `npm test`: the client, desk, vault, tools, pages and local parts (seconds)
-- `npm run test:built`: the Worker in Miniflare with Chromium, and the built
+- `npm run test:built`: both Workers in Miniflare with Chromium, and the built
   local command (2 minutes; the first time: `npx playwright install chromium`)
+- `npm run build:check`: both Workers' bundles and their size
 - `npm run build:local`: the local command, `dist/local/index.js`
 - `npm run libraries`: rewrites the list of libraries (4 open requests)
 - `npm run probe`: a person's own account, once. Never run it for them.
@@ -82,8 +83,11 @@ are written for parents, in English and Finnish: change both.
   when there's an error and the thing is still on the list. Otherwise, or when
   the page shows another card than the change was for, the outcome is unknown.
 - NDL-VuFind2 is GPL-2.0: read it to understand the pages, never copy from it.
-- `src/catalogue/` imports nothing from the rest, so the search could be
-  published on its own. `src/finna/` knows neither MCP, Cloudflare nor Node.
+- `src/catalogue/` imports nothing from the rest, because the public server has it
+  too: the two tools of Finna's open catalogue. What was seen of that, and its
+  terms, are in `docs/catalogue.md`. Its descriptions name no other tool than
+  these two; what the private server says there about its own comes in as `more`.
+- `src/finna/` knows neither MCP, Cloudflare nor Node.
 - `src/local/` never imports `src/index.ts` or the OAuth library. The local
   server writes nothing to stdout or stderr: stdout belongs to MCP.
 - Pages: one question per screen, few words, WCAG 2.2 AA. All text is in
@@ -122,6 +126,45 @@ are written for parents, in English and Finnish: change both.
   `wrangler.jsonc`. The new release's `scripts/merge-wrangler.mjs` merges it.
   Change that file rarely, and add no `vars`: the Deploy form asks for each.
 - Never add a script called `build`: Cloudflare runs it before each deploy.
+
+## The public server
+
+A second Worker for everybody, without a sign-in, with the catalogue's two tools
+and nothing else. Nobody's own copy has or needs it.
+
+- It's a Worker, a class and an object of its own (`wrangler.public.jsonc`, with
+  how to deploy it), never a setting of a person's own server: one mistake would
+  open that. `test/worker/public/apart.test.ts` keeps them apart. The domain and
+  the list that it's in stay out of this repository.
+- It never imports `src/finna/`, the vault, the desk or the sign-in, and asks only
+  `api.finna.fi`. `test/worker/public/library.test.ts` looks at the built Worker.
+- These files are only its own: `src/public/`, `src/data/`, `src/worker/`,
+  `src/kept.ts`, `src/tell.ts` and `src/when.ts`. The private server has its own
+  relay, pages and storage, older and with other needs. Don't join the two.
+- `public.json` (and `public.schema.json`) says what it is, in English and
+  Finnish. The page, the server card and whoever lists the server take their
+  texts from there. No towns there means the whole of Finland.
+- `own.ts` has all that's only this project's: the limits' numbers, the source,
+  the instructions, and what the page says about what's kept. The other files in
+  `src/public/`, and their tests but `library.test.ts`, name no source, tool or
+  town, so that another project can take them unchanged. Keep it so.
+- `src/data/gate.ts` is the only way to Finna. What people look for can be
+  private: words, addresses and answers are only in memory, never in the storage,
+  also not hashed or encrypted, and never in a log. An answer in memory is only for
+  the address that asked, or its first 64 bits when it's an IPv6 one (`asker()`, not
+  the 48 bits that the limits count by), and none says when Finna was asked, so
+  nobody else can find out what was searched for. A failure can come from somebody's
+  words, so Finna is asked for something plain (`plain`) before it's
+  closed for everybody. After 25 seconds a question isn't sent any more, and
+  after 40 it no longer waits: assistants give up after about a minute.
+- `limits.ts` counts requests, only in memory, and `sharing.ts` what each of 64
+  groups of addresses made it ask of Finna, in the storage. Never write an address
+  there, also not hashed, nor a row for a request: the free plan counts them.
+- What `noted` in `pages.ts`, `KEPT` in `own.ts` and `SECURITY.md` say about what's
+  remembered, and for how long, must stay exactly true.
+- A change to only this server is `fix(public)` or `feat(public)`, so that it's
+  released and whoever runs one can deploy it. People's own copies then get an
+  update that changes nothing for them.
 
 ## Seen and guessed
 

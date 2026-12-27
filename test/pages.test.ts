@@ -389,10 +389,11 @@ describe("the sign-in pages", () => {
     };
     const [owner, early, late, same] = [await at("helmet"), await at(), await at("helmet"), await at("helmet")];
     const other = { username: "20015550005678", password: "8765" };
-    // Sent before the owner's login is done, and answered after it
+    // Both sent before anybody's login is done. Whichever is first becomes the owner, and only that one gets in
     await Promise.all([owner.send({ username: CARD.number, password: CARD.pin }), same.send(other)]);
-    expect(owner.heading).toBe(w.loggedIn);
-    expect(same.heading).toBe(w.finished);
+    const [won, lost] = owner.heading === w.loggedIn ? [owner, same] : [same, owner];
+    expect(won.heading).toBe(w.loggedIn);
+    expect([w.finished, w.enterPin]).toContain(lost.heading);
     const mine = [...t.finna.permanent.keys()];
     expect(mine).toHaveLength(1);
     await early.send({ library: "helmet" });

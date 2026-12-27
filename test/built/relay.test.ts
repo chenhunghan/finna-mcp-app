@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { unstable_readConfig } from "wrangler";
 import { FakeFinna } from "../emulator/finna.js";
 import { CARD } from "../support/visit.js";
-import { ROOT, WORKER } from "./build.js";
+import { ROOT, WORKER } from "../support/build.js";
 import { until } from "./computer.js";
 
 const PIN = "2468";

@@ -13,10 +13,11 @@ describe.each([["README.md", "en"], ["README.fi.md", "fi"]] as const)("%s", (fil
   });
 
   it("links only to files and headings that are there", () => {
-    const headings = [...text.matchAll(/^#+ (.+)$/gm)].map((m) => `#${m[1]!.toLowerCase().replace(/[^\p{L}\d -]/gu, "").replaceAll(" ", "-")}`);
+    const headings = (of: string) => [...of.matchAll(/^#+ (.+)$/gm)].map((m) => m[1]!.toLowerCase().replace(/[^\p{L}\d -]/gu, "").replaceAll(" ", "-"));
     for (const link of links.filter((l) => !l.startsWith("https://"))) {
-      if (link.startsWith("#")) expect(headings).toContain(link);
-      else expect(existsSync(link), link).toBe(true);
+      const [path, heading] = link.split("#") as [string, string?];
+      if (path) expect(existsSync(path), link).toBe(true);
+      if (heading !== undefined) expect(headings(path ? readFileSync(path, "utf8") : text), link).toContain(heading);
     }
   });
 

@@ -1,0 +1,89 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "How a public MCP server describes itself",
+  "description": "Its version isn't here: that's in package.json. Neither is its address, which only whoever runs it knows.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "title", "description", "about", "examples", "places", "sources", "limits", "cannot", "check"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": { "description": "The server card's name: a reversed domain, a slash and the server's name", "type": "string", "minLength": 3, "maxLength": 200, "pattern": "^[a-zA-Z0-9.-]+/[a-zA-Z0-9._-]+$" },
+    "title": { "$ref": "#/definitions/short" },
+    "description": { "description": "What it can do. A server card has room for 100 characters", "$ref": "#/definitions/short" },
+    "about": { "description": "One to three sentences for a page", "$ref": "#/definitions/text" },
+    "examples": { "description": "Questions that a person would ask, and that it can answer", "$ref": "#/definitions/examples" },
+    "questions": {
+      "description": "What people ask a search engine, each with a short answer",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en", "fi"],
+      "properties": { "en": { "$ref": "#/definitions/answered" }, "fi": { "$ref": "#/definitions/answered" } }
+    },
+    "places": {
+      "description": "The towns covered, by their own names. None at all means the whole of Finland",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fi"],
+        "properties": { "fi": { "$ref": "#/definitions/line" }, "sv": { "description": "Its Swedish name, when it has another one", "$ref": "#/definitions/line" } }
+      }
+    },
+    "sources": {
+      "description": "Everything that it asks, and nothing that it doesn't",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "url", "covers", "licence"],
+        "properties": {
+          "name": { "$ref": "#/definitions/line" },
+          "url": { "description": "A page for people, on the source's own site", "type": "string", "pattern": "^https://[^\\s]+$" },
+          "covers": { "$ref": "#/definitions/text" },
+          "licence": { "description": "With its address. When none was found, it says so", "$ref": "#/definitions/text" }
+        }
+      }
+    },
+    "limits": { "$ref": "#/definitions/text" },
+    "cannot": {
+      "description": "Each goes on from \"It can't\", and has no full stop",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en", "fi"],
+      "properties": { "en": { "$ref": "#/definitions/lines" }, "fi": { "$ref": "#/definitions/lines" } }
+    },
+    "check": {
+      "description": "One question that shows whether it works, also in holidays. It works when the tool's answer isn't an error and has every text in `expect`",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "arguments", "expect"],
+      "properties": {
+        "tool": { "$ref": "#/definitions/line" },
+        "arguments": { "type": "object" },
+        "expect": { "description": "All of these are in an answer that comes from the source, and not all in one that failed", "$ref": "#/definitions/lines" }
+      }
+    }
+  },
+  "definitions": {
+    "line": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^\\S(.*\\S)?$" },
+    "lines": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/line" } },
+    "short": { "type": "object", "additionalProperties": false, "required": ["en", "fi"], "properties": { "en": { "type": "string", "minLength": 1, "maxLength": 100 }, "fi": { "type": "string", "minLength": 1, "maxLength": 100 } } },
+    "text": { "type": "object", "additionalProperties": false, "required": ["en", "fi"], "properties": { "en": { "type": "string", "minLength": 1, "maxLength": 600 }, "fi": { "type": "string", "minLength": 1, "maxLength": 600 } } },
+    "examples": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en", "fi"],
+      "properties": {
+        "en": { "type": "array", "minItems": 2, "maxItems": 5, "items": { "$ref": "#/definitions/line" } },
+        "fi": { "type": "array", "minItems": 2, "maxItems": 5, "items": { "$ref": "#/definitions/line" } }
+      }
+    },
+    "answered": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "object", "additionalProperties": false, "required": ["q", "a"], "properties": { "q": { "$ref": "#/definitions/line" }, "a": { "type": "string", "minLength": 1, "maxLength": 400 } } }
+    }
+  }
+}
