@@ -30,7 +30,7 @@ const records = (): FakeRecord[] => [
     formats: BOOK,
     languages: ["fin"],
     buildings: [HELMET, code("1/Helmet/e/", "Espoo"), code("1/Helmet/h/", "Helsinki"), code("2/Helmet/h/h01/", "Pasila"), code("2/Helmet/h/h00/", "Oodi")],
-    isbns: ["978-951-0-00000-1 kovakantinen", "kovakantinen"],
+    isbns: ["978-951-0-00000-1 kovakantinen", "kovakantinen", "951-0-1234-5 (virheellinen)"],
     oclc: [],
     series: [{ name: "Kuun kirjat", additional: "2" }, { name: "Kuun kirjat", additional: "2" }],
     subjects: [["kissat."], ["Kissat"], ["seikkailu", "Kuu"]],
