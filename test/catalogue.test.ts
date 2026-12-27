@@ -114,7 +114,8 @@ describe("one title", () => {
       places: ["Espoo", "Pasila", "Oodi"],
       address: "https://helmet.finna.fi/Record/helmet.300",
       oclc: false,
-      unread: [],
+      // One of its numbers has too few digits
+      unread: ["ISBN"],
     });
     expect([c.queries[0]!.get("id"), c.queries[0]!.get("lng")]).toEqual(["helmet.300", "sv"]);
     expect(c.queries[0]!.getAll("field[]")).not.toContain("images");
@@ -134,6 +135,22 @@ describe("one title", () => {
       record: "helmet.1", title: "Kirja", authors: ["Saari, Emma"], publishers: [], languages: ["fin"], series: ["Sarja"], isbns: ["9510024058", "12-34567890", "951002405X"], subjects: ["kissat"], summary: [], places: [],
       address: "https://www.finna.fi/Record/helmet.1", oclc: false, unread: ["authors", "publisher", "subjects", "summary"],
     });
+  });
+
+  it.each([
+    [["978 951 0 00000 1 kovakantinen"], ["978 951 0 00000 1"], []],
+    [["951 0 00000 X"], ["951 0 00000 X"], []],
+    // A space can be between two of them as well
+    [["9510000001 9789510000001", "osa 2 951 0 00000 1"], ["9510000001", "9789510000001", "951 0 00000 1"], []],
+    [["978\u2013951\u20130\u201300000\u20131"], ["978\u2013951\u20130\u201300000\u20131"], []],
+    // What has a number that isn't one, or not in a way that's known
+    [["9 7 8 9 5 1 0 0 0 0 0 0 1"], [], ["ISBN"]],
+    [["978-951-0-00000-1", "951-0-1234-5 (virheellinen)"], ["978-951-0-00000-1"], ["ISBN"]],
+    [["kovakantinen", "osa 2, 2024"], [], []],
+  ])("reads an ISBN however it's written, or says that it couldn't: %j", async (isbns, read, unread) => {
+    const c = new FakeCatalogue();
+    c.instead = () => JSON.stringify({ status: "OK", resultCount: 1, records: [{ id: "a.1", title: "Kirja", isbns }] });
+    expect(await title(get(c), "a.1", "fi")).toMatchObject({ isbns: read, unread });
   });
 
   it.each([
@@ -246,6 +263,7 @@ describe("in a server of its own, without a sign-in", () => {
       ISBN: 978-951-0-00000-1
       Subjects: Kissat; seikkailu – Kuu
       Summary: Kissa lähtee kuuhun. Se ei palaa yksin.
+      COULDN'T BE READ, or not all of it: ISBN. Its page has it.
       Helmet-kirjastot has it, by the catalogue in: Espoo, Pasila, Oodi.
       2 others have this edition: Vaski-kirjastot, Oulun yliopisto.
       Its page: https://helmet.finna.fi/Record/helmet.300
@@ -288,6 +306,22 @@ describe("in a server of its own, without a sign-in", () => {
       expect(text).toContain(`\nWhich other libraries have it couldn't be looked up. Finna's catalogue ${why}\n`);
       expect(text).not.toContain("Finna joins no other");
     }
+  });
+
+  it("asks who else has it by the id that Finna gave back, which can be another one than it was asked for", async () => {
+    const { title, c } = await alone();
+    c.instead = (asked) => (asked === "record" ? '{"status":"OK","resultCount":1,"records":[{"id":"vaski.4300","title":"Kissa ja kuu"}]}' : undefined);
+    expect(await title("vaski.vanha")).toContain("Kissa ja kuu | vaski.4300\n");
+    expect(c.queries.at(-1)!.get("lookfor")).toBe('local_ids_str_mv:"vaski.4300"');
+  });
+
+  it("marks a title that couldn't be looked up as an error, and one that lacks only the other libraries not", async () => {
+    const { call, c } = await alone();
+    expect(await call("library_title", { record: "helmet.999" })).toEqual({ isError: true, content: [{ type: "text", text: expect.stringContaining("couldn't load a record") }] });
+    c.instead = (asked) => (asked === "holders" ? 500 : undefined);
+    expect((await call("library_title", { record: "helmet.300" })).isError).toBeUndefined();
+    c.status = 500;
+    expect(await call("library_title", { record: "helmet.300" })).toMatchObject({ isError: true });
   });
 
   it("asks nothing for what can't be an id, and nothing when there have been enough questions", async () => {

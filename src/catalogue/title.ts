@@ -80,8 +80,7 @@ function titleIn(raw: unknown): Title {
     ...(year && { year }),
     languages: texts("languages", field(raw, "languages")),
     series: texts("series", field(raw, "series"), (one) => [textOf(one) ?? textOf(field(one, "name")), textOf(field(one, "additional"))].filter(Boolean).join(" ") || undefined),
-    // Some are followed by what kind of a cover it is, and some are only that
-    isbns: [...new Set(texts("ISBN", field(raw, "isbns")).flatMap((text) => text.match(/(?<![\d-])[\d-]{9,16}[\dXx](?![\d-])/g) ?? []))].filter((isbn) => [10, 13].includes(isbn.replaceAll("-", "").length)),
+    isbns: [...new Set(each("ISBN", field(raw, "isbns"), isbnsIn).flat())],
     subjects: subjects(texts("subjects", field(raw, "subjects"), (one) => listOf(one).map(textOf).filter(Boolean).join(" – ") || textOf(one))),
     summary: texts("summary", field(raw, "summary")),
     ...(library && { library }),
@@ -90,6 +89,15 @@ function titleIn(raw: unknown): Title {
     oclc: listOf(field(raw, "oclc")).length > 0,
     unread: [...unread],
   };
+}
+
+/** With hyphens, with spaces between its four or five parts, or with nothing between them */
+const ISBN = /(?<![\d\p{Pd}])(?:[\d\p{Pd}]{9,16}[\dXx]|(?:97[89] )?\d{1,5} \d{1,7} \d{1,7} [\dXx])(?![\d\p{Pd}])/gu;
+/** Some are followed by what kind of a cover it is, and some are only that. Undefined when there's a number, and not one that can be read */
+function isbnsIn(raw: unknown): string[] | undefined {
+  const text = textOf(raw);
+  const found = (text?.match(ISBN) ?? []).filter((isbn) => [10, 13].includes(isbn.replace(/[^\dXx]/g, "").length));
+  return text && (found.length || text.replace(/\D/g, "").length < 8) ? found : undefined;
 }
 
 interface Person {
