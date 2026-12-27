@@ -56,6 +56,7 @@ Several cards on one account haven't been tried with a real library yet. Compare
 | Loans on every card of your account, and when they're due | `library_loans` |
 | Reservations, what's ready and where | `library_reservations` |
 | Books in the catalogue, and where one is on the shelf | `library_search`, `library_availability` |
+| One title: who wrote and translated it, what it's about, every library that has it | `library_title` |
 | Renewing some loans or all of them | `library_renew` |
 | Reserving, cancelling, changing the pickup library | `library_reserve`, `library_cancel_reservation`, `library_change_pickup` |
 | Fees | `library_fees` |
@@ -150,6 +151,10 @@ There are no automatic updates here. For a new version, run `git pull`, `npm ci`
 
 How your data is protected is in [SECURITY.md](SECURITY.md).
 
+## A server for everybody
+
+The code also has a public server, which anyone can use without a PIN. It only searches Finna's open catalogue, and knows no library card: no loans, no reservations, no shelves. Your own copy isn't one, and no setting makes it one. Everybody shares its limits, so in a busy hour a search may have to wait. What it keeps, and what it doesn't: [SECURITY.md](SECURITY.md#the-public-server). How to run one: [wrangler.public.jsonc](wrangler.public.jsonc).
+
 ## Questions and answers
 
 ### Is there an MCP server for Finna or Helmet?
@@ -180,4 +185,4 @@ The imitation in `test/emulator/` is our own. It follows the structure of the pa
 
 ## License
 
-[MIT](LICENSE). Book data comes from [Finna](https://finna.fi), under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+[MIT](LICENSE). Book data comes from [Finna](https://finna.fi), under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). It's made by the libraries and other organisations in Finna, and some of it by OCLC.
